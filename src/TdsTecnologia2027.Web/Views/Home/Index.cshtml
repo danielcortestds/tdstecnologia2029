@@ -156,6 +156,37 @@
 		#hero { padding-top: 28px !important; padding-bottom: 54px !important; }
 	}
 
+	/* ===================== Busca de cursos (cabeçalho) ===================== */
+	.tds-search { position:relative; display:flex; align-items:center; margin-right:14px; }
+	.tds-search-box { display:flex; align-items:center; gap:8px; background:#1e293b; border:1px solid rgba(148,163,184,0.28); border-radius:999px; padding:7px 14px; width:210px; cursor:text; transition:width .2s, border-color .18s, box-shadow .18s, background .18s; }
+	.tds-search-box:focus-within { border-color:#5eead4; box-shadow:0 0 0 3px rgba(94,234,212,0.15); }
+	.tds-search-box > i { color:#94a3b8; font-size:0.95rem; flex-shrink:0; }
+	.tds-search-box:focus-within > i { color:#5eead4; }
+	.tds-search-input { flex:1; min-width:0; background:transparent; border:none; outline:none; color:#f1f5f9; font-family:'Inter',sans-serif; font-size:0.85rem; }
+	.tds-search-input::placeholder { color:#64748b; }
+	.tds-search-clear { background:none; border:none; color:#94a3b8; cursor:pointer; padding:0 2px; display:none; font-size:0.8rem; line-height:1; flex-shrink:0; }
+	.tds-search.has-text .tds-search-clear { display:block; }
+	.tds-search-results { position:absolute; top:calc(100% + 10px); right:0; width:340px; max-width:86vw; background:#0b1220; border:1px solid rgba(148,163,184,0.22); border-radius:14px; overflow:hidden; box-shadow:0 18px 44px rgba(0,0,0,0.5); display:none; z-index:130; }
+	.tds-search.is-open .tds-search-results { display:block; }
+	.tds-sr-item { display:flex; align-items:center; gap:12px; padding:11px 15px; border-bottom:1px solid rgba(148,163,184,0.1); text-decoration:none; }
+	.tds-sr-item:last-child { border-bottom:none; }
+	.tds-sr-item:hover, .tds-sr-item.is-active { background:#15223c; }
+	.tds-sr-ico { width:30px; height:30px; border-radius:8px; background:rgba(94,234,212,0.12); display:flex; align-items:center; justify-content:center; color:#5eead4; font-size:0.95rem; flex-shrink:0; }
+	.tds-sr-txt { display:flex; flex-direction:column; min-width:0; }
+	.tds-sr-nome { color:#f1f5f9; font-size:0.85rem; line-height:1.25; }
+	.tds-sr-nome mark { background:transparent; color:#5eead4; font-weight:700; padding:0; }
+	.tds-sr-meta { color:#94a3b8; font-size:0.72rem; margin-top:2px; }
+	.tds-sr-arrow { margin-left:auto; color:#64748b; font-size:0.85rem; flex-shrink:0; }
+	.tds-sr-empty { padding:16px 15px; color:#94a3b8; font-size:0.82rem; text-align:center; }
+	.bd-feature-card.tds-flash { box-shadow:0 0 0 3px #5eead4, 0 12px 34px rgba(94,234,212,0.28) !important; transition:box-shadow .3s; }
+	@@media (max-width: 991.98px) {
+		.tds-search { margin-right:8px; }
+		.tds-search-box { width:40px; padding:8px 9px; cursor:pointer; }
+		.tds-search-box .tds-search-input { width:0; padding:0; }
+		.tds-search-box:focus-within { width:200px; padding:7px 14px; }
+		.tds-search-box:focus-within .tds-search-input { width:auto; }
+		.tds-search-results { left:0; right:auto; width:290px; max-width:80vw; }
+	}
 	#te-back-top {
 		position: fixed; bottom: 92px; right: 28px; z-index: 9990;
 		width: 38px; height: 38px; border-radius: 50%;
@@ -291,6 +322,14 @@
 						</div>
 
 						<div class="header-misc d-flex align-items-center">
+							<div class="tds-search" id="tdsSearch">
+								<div class="tds-search-box" onclick="document.getElementById('tdsSearchInput').focus()">
+									<i class="bi bi-search" aria-hidden="true"></i>
+									<input type="text" class="tds-search-input" id="tdsSearchInput" placeholder="Buscar curso…" autocomplete="off" aria-label="Buscar curso">
+									<button type="button" class="tds-search-clear" aria-label="Limpar busca"><i class="bi bi-x-lg"></i></button>
+								</div>
+								<div class="tds-search-results" id="tdsSearchResults" role="listbox" aria-label="Resultados da busca"></div>
+							</div>
 							<button type="button" class="loja-cart-btn" onclick="lojaAbrirCarrinho()" aria-label="Abrir carrinho">
 								<i class="bi bi-cart3"></i>
 								<span class="loja-cart-count vazio" id="lojaCartCount">0</span>
@@ -537,7 +576,7 @@
 									var hotUrl = "/curso/" + curso.Slug;
 									var detalheAcao = temHotsite ? $"location.href='{hotUrl}'" : $"teOpenModal('modal-online-{curso.Id}');return false;";
 
-									<div class="col-lg-4 col-md-6">
+									<div class="col-lg-4 col-md-6" id="curso-@curso.Slug">
 										<div class="bd-feature-card h-100 d-flex flex-column trilha-item" data-trilhas="@string.Join(" ", trilhasDo(curso.Slug))">
 											<div class="bd-feature-icon" style="background:@corCapa; cursor:pointer;" onclick="@detalheAcao" title="Ver detalhes do curso"><i class="bi @iconeCapa" style="color:#fff;"></i></div>
 											<h4 style="cursor:pointer;" onclick="@detalheAcao" title="Ver detalhes do curso">@curso.Nome</h4>
@@ -1206,6 +1245,92 @@
 		chips.forEach(function(c){
 			c.addEventListener('click', function(){ filtrar(c.getAttribute('data-trilha')); });
 		});
+	})();
+	</script>
+
+	@{
+		var buscaJson = System.Text.Json.JsonSerializer.Serialize(
+			Model.CursosOnline.Select(c => new
+			{
+				nome = c.Nome,
+				slug = c.Slug,
+				meta = $"a partir de {Parcela(c.Preco)}/mês"
+			}));
+	}
+	<script>
+	/* Busca de cursos (client-side): filtra o catálogo pelo nome e rola até o card. */
+	(function () {
+		var data = @Html.Raw(buscaJson);
+		var wrap = document.getElementById('tdsSearch');
+		var input = document.getElementById('tdsSearchInput');
+		var results = document.getElementById('tdsSearchResults');
+		if (!wrap || !input || !results || !Array.isArray(data)) return;
+		var MAX = 6, active = -1, atuais = [];
+		function norm(s){ return (s||'').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
+		function esc(s){ return (s||'').replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+		function escRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+		function marca(nome, q){
+			var safe = esc(nome);
+			if (!q) return safe;
+			try { return safe.replace(new RegExp('('+escRe(esc(q))+')','ig'), '<mark>$1</mark>'); }
+			catch (e) { return safe; }
+		}
+		function filtrar(q){
+			var nq = norm(q);
+			if (!nq) return [];
+			return data.filter(function(c){ return norm(c.nome).indexOf(nq) > -1; }).slice(0, MAX);
+		}
+		function render(lista, q){
+			atuais = lista; active = -1;
+			if (!q){ wrap.classList.remove('is-open'); results.innerHTML=''; return; }
+			if (!lista.length){
+				results.innerHTML = '<div class="tds-sr-empty">Nenhum curso encontrado para “'+esc(q)+'”</div>';
+				wrap.classList.add('is-open'); return;
+			}
+			results.innerHTML = lista.map(function(c,i){
+				return '<a class="tds-sr-item" role="option" href="#curso-'+c.slug+'" data-i="'+i+'">'
+					+ '<span class="tds-sr-ico"><i class="bi bi-mortarboard-fill"></i></span>'
+					+ '<span class="tds-sr-txt"><span class="tds-sr-nome">'+marca(c.nome,q)+'</span><span class="tds-sr-meta">'+esc(c.meta||'')+'</span></span>'
+					+ '<i class="bi bi-arrow-right tds-sr-arrow"></i></a>';
+			}).join('');
+			wrap.classList.add('is-open');
+			Array.prototype.forEach.call(results.querySelectorAll('.tds-sr-item'), function(a){
+				a.addEventListener('click', function(ev){ ev.preventDefault(); ir(atuais[parseInt(a.getAttribute('data-i'),10)]); });
+			});
+		}
+		function ir(c){
+			if (!c) return;
+			wrap.classList.remove('is-open');
+			input.blur();
+			var el = document.getElementById('curso-'+c.slug);
+			if (el){
+				el.scrollIntoView({behavior:'smooth', block:'center'});
+				var card = el.querySelector('.bd-feature-card') || el;
+				card.classList.add('tds-flash');
+				setTimeout(function(){ card.classList.remove('tds-flash'); }, 1800);
+			}
+		}
+		function setActive(n){
+			var its = results.querySelectorAll('.tds-sr-item');
+			if (!its.length) return;
+			active = (n + its.length) % its.length;
+			Array.prototype.forEach.call(its, function(a,i){ a.classList.toggle('is-active', i===active); });
+			its[active].scrollIntoView({block:'nearest'});
+		}
+		input.addEventListener('input', function(){
+			var q = input.value.trim();
+			wrap.classList.toggle('has-text', q.length>0);
+			render(filtrar(q), q);
+		});
+		input.addEventListener('keydown', function(e){
+			if (e.key === 'ArrowDown'){ e.preventDefault(); setActive(active+1); }
+			else if (e.key === 'ArrowUp'){ e.preventDefault(); setActive(active-1); }
+			else if (e.key === 'Enter'){ if (active > -1 && atuais[active]){ e.preventDefault(); ir(atuais[active]); } }
+			else if (e.key === 'Escape'){ wrap.classList.remove('is-open'); input.blur(); }
+		});
+		var clr = wrap.querySelector('.tds-search-clear');
+		if (clr) clr.addEventListener('click', function(){ input.value=''; wrap.classList.remove('has-text'); render([], ''); input.focus(); });
+		document.addEventListener('click', function(e){ if (!wrap.contains(e.target)) wrap.classList.remove('is-open'); });
 	})();
 	</script>
 

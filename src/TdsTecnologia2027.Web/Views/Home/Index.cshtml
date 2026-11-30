@@ -1275,6 +1275,16 @@
 			try { return safe.replace(new RegExp('('+escRe(esc(q))+')','ig'), '<mark>$1</mark>'); }
 			catch (e) { return safe; }
 		}
+		function posicionar(){
+			var vw = document.documentElement.clientWidth, margin = 10;
+			var maxW = Math.min(340, vw - margin * 2);
+			results.style.width = maxW + 'px';
+			var r = wrap.getBoundingClientRect(), left = 0;
+			if (r.left + maxW > vw - margin) left = (vw - margin - maxW) - r.left;
+			if (r.left + left < margin) left = margin - r.left;
+			results.style.left = Math.round(left) + 'px';
+			results.style.right = 'auto';
+		}
 		function filtrar(q){
 			var nq = norm(q);
 			if (!nq) return [];
@@ -1285,7 +1295,7 @@
 			if (!q){ wrap.classList.remove('is-open'); results.innerHTML=''; return; }
 			if (!lista.length){
 				results.innerHTML = '<div class="tds-sr-empty">Nenhum curso encontrado para “'+esc(q)+'”</div>';
-				wrap.classList.add('is-open'); return;
+				wrap.classList.add('is-open'); posicionar(); return;
 			}
 			results.innerHTML = lista.map(function(c,i){
 				return '<a class="tds-sr-item" role="option" href="#curso-'+c.slug+'" data-i="'+i+'">'
@@ -1293,7 +1303,7 @@
 					+ '<span class="tds-sr-txt"><span class="tds-sr-nome">'+marca(c.nome,q)+'</span><span class="tds-sr-meta">'+esc(c.meta||'')+'</span></span>'
 					+ '<i class="bi bi-arrow-right tds-sr-arrow"></i></a>';
 			}).join('');
-			wrap.classList.add('is-open');
+			wrap.classList.add('is-open'); posicionar();
 			Array.prototype.forEach.call(results.querySelectorAll('.tds-sr-item'), function(a){
 				a.addEventListener('click', function(ev){ ev.preventDefault(); ir(atuais[parseInt(a.getAttribute('data-i'),10)]); });
 			});
@@ -1331,6 +1341,7 @@
 		var clr = wrap.querySelector('.tds-search-clear');
 		if (clr) clr.addEventListener('click', function(){ input.value=''; wrap.classList.remove('has-text'); render([], ''); input.focus(); });
 		document.addEventListener('click', function(e){ if (!wrap.contains(e.target)) wrap.classList.remove('is-open'); });
+		window.addEventListener('resize', function(){ if (wrap.classList.contains('is-open')) posicionar(); });
 	})();
 	</script>
 

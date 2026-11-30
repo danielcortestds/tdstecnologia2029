@@ -6,6 +6,8 @@
     var pt = new CultureInfo("pt-BR");
     // JSON do evento GA4 "begin_checkout" montado no controller (ViewBag).
     var beginCheckoutJson = ViewBag.BeginCheckoutJson as string;
+    // JSON com os dados do curso (curso_slug/nome/valor/valor_pix/moeda) para o Tag Manager.
+    var cursoDataLayerJson = ViewBag.CursoDataLayerJson as string;
 }
 
 <style>
@@ -60,7 +62,7 @@
     </div>
 </div>
 
-<form asp-action="Checkout" method="post">
+<form id="checkout-form" asp-action="Checkout" method="post">
     <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
     <div class="mb-3">
         <label asp-for="Nome" class="form-label"></label>
@@ -84,13 +86,35 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    @if (!string.IsNullOrEmpty(beginCheckoutJson))
-    {
-        <script>
+    <script>
+        (function () {
             // GA4 / GTM — anuncia os cursos que entraram no checkout.
             window.dataLayer = window.dataLayer || [];
-            window.dataLayer.push({ ecommerce: null }); // limpa o ecommerce anterior
-            window.dataLayer.push(@Html.Raw(beginCheckoutJson));
-        </script>
-    }
+            @if (!string.IsNullOrEmpty(beginCheckoutJson))
+            {
+                <text>
+                window.dataLayer.push({ ecommerce: null }); // limpa o ecommerce anterior
+                window.dataLayer.push(@Html.Raw(beginCheckoutJson));
+                </text>
+            }
+            // Dados do curso no formato combinado com o Tag Manager.
+            var curso = @Html.Raw(string.IsNullOrEmpty(cursoDataLayerJson) ? "null" : cursoDataLayerJson);
+            var cursoSlug = curso ? curso.curso_slug : undefined;
+            var cursoValor = curso ? curso.curso_valor : undefined;
+            if (curso) { window.dataLayer.push(curso); }
+            // add_payment_info ao clicar "Ir para o pagamento" (só o form de checkout,
+            // não o de remover item).
+            var cf = document.getElementById('checkout-form');
+            if (cf) {
+                cf.addEventListener('submit', function () {
+                    window.dataLayer.push({
+                        event: 'add_payment_info',
+                        curso_slug: cursoSlug,
+                        curso_valor: cursoValor,
+                        curso_moeda: 'BRL'
+                    });
+                });
+            }
+        })();
+    </script>
 }

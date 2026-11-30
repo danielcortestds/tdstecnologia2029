@@ -47,7 +47,7 @@
     </div>
 </div>
 
-<form asp-action="Assinar" method="post">
+<form id="assinar-form" asp-action="Assinar" method="post">
     <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
     <div class="mb-3">
         <label asp-for="Nome" class="form-label"></label>
@@ -71,4 +71,31 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            // GA4 / GTM — dados do curso (TDS Pass) no formato combinado com o Tag Manager.
+            window.dataLayer = window.dataLayer || [];
+            var cursoSlug = '@plano.Slug';
+            var cursoValor = @plano.Preco.ToString(CultureInfo.InvariantCulture);
+            window.dataLayer.push({
+                curso_slug: cursoSlug,
+                curso_nome: '@Html.Raw(plano.Nome.Replace("'", "\\'"))',
+                curso_valor: cursoValor,
+                curso_valor_pix: @((plano.Preco * 0.9m).ToString(CultureInfo.InvariantCulture)),
+                curso_moeda: 'BRL'
+            });
+            // add_payment_info ao clicar "Ir para o pagamento".
+            var af = document.getElementById('assinar-form');
+            if (af) {
+                af.addEventListener('submit', function () {
+                    window.dataLayer.push({
+                        event: 'add_payment_info',
+                        curso_slug: cursoSlug,
+                        curso_valor: cursoValor,
+                        curso_moeda: 'BRL'
+                    });
+                });
+            }
+        })();
+    </script>
 }

@@ -25,7 +25,17 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-    <script>window.dataLayer = window.dataLayer || []; window.dataLayer.push({ hotsite_versao: 'tds-pass-v1' });</script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({
+            curso_slug: '@plano.Slug',
+            curso_nome: '@Html.Raw(plano.Nome.Replace("'", "\\'"))',
+            curso_valor: @plano.Preco.ToString(CultureInfo.InvariantCulture),
+            curso_valor_pix: @((plano.Preco * 0.9m).ToString(CultureInfo.InvariantCulture)),
+            curso_moeda: 'BRL',
+            hotsite_versao: 'tds-pass-v1'
+        });
+    </script>
     <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-55XMGSDF');</script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -148,7 +158,7 @@
             <a href="/#features" aria-label="TDS Tecnologia"><img src="/images/logo-dark.png" alt="TDS Tecnologia"></a>
             <div style="display:flex;gap:12px;align-items:center">
                 <a class="btn btn-ghost" href="#inclui">O que inclui</a>
-                <a class="btn btn-teal" href="/assinar">Assinar &rarr;</a>
+                <a class="btn btn-teal tds-purchase" href="/assinar" data-curso="tds-pass" data-curso-valor="@plano.Preco.ToString("0.00", CultureInfo.InvariantCulture)">Assinar &rarr;</a>
             </div>
         </div>
     </header>
@@ -159,7 +169,7 @@
             <h1>Todos os cursos.<br><span>Um acesso só.</span></h1>
             <p>Quer <strong>entrar no mundo de TI e IA</strong> ou mudar de carreira? Com o TDS Pass você destrava <strong>todos os cursos da TDS</strong> — do zero ao avançado. Estude no seu ritmo, com certificado.</p>
             <div class="hero-actions">
-                <a class="btn btn-teal" href="/assinar"><i class="bi bi-infinity"></i> Assinar · <span class="price-pill"><b>@mensal</b>/mês</span></a>
+                <a class="btn btn-teal tds-purchase" href="/assinar" data-curso="tds-pass" data-curso-valor="@plano.Preco.ToString("0.00", CultureInfo.InvariantCulture)"><i class="bi bi-infinity"></i> Assinar · <span class="price-pill"><b>@mensal</b>/mês</span></a>
                 <a class="btn btn-ghost" href="#inclui">Ver tudo que inclui</a>
             </div>
             <div class="hero-micro">@nCursos cursos &middot; +@totalHoras h de aula &middot; @totalAulas aulas &middot; certificados &middot; @plano.DuracaoMeses meses@(plano.BonusAtivo ? $" (+{plano.BonusMeses} de bônus)" : "")</div>
@@ -181,7 +191,7 @@
                 <div class="eyebrow"><i class="bi bi-play-circle-fill"></i> Veja em 30 segundos</div>
                 <h2>Conheça o <span>TDS Pass.</span></h2>
                 <p>Um panorama rápido de tudo que o Pass libera: todos os cursos, as trilhas de Dados e de Inteligência Artificial — no seu ritmo, com certificado.</p>
-                <a class="btn btn-teal" href="/assinar"><i class="bi bi-infinity"></i> Assinar agora</a>
+                <a class="btn btn-teal tds-purchase" href="/assinar" data-curso="tds-pass" data-curso-valor="@plano.Preco.ToString("0.00", CultureInfo.InvariantCulture)"><i class="bi bi-infinity"></i> Assinar agora</a>
             </div>
             <div class="video-pass-stage">
                 <video muted loop autoplay playsinline preload="metadata" controls>
@@ -294,7 +304,7 @@
                     <li><i class="bi bi-check-circle-fill"></i> @plano.MesesTotais() meses de acesso, no seu ritmo</li>
                     <li><i class="bi bi-check-circle-fill"></i> Área do Aluno com seu progresso</li>
                 </ul>
-                <a class="btn btn-teal" href="/assinar"><i class="bi bi-infinity"></i> Assinar o TDS Pass</a>
+                <a class="btn btn-teal tds-purchase" href="/assinar" data-curso="tds-pass" data-curso-valor="@plano.Preco.ToString("0.00", CultureInfo.InvariantCulture)"><i class="bi bi-infinity"></i> Assinar o TDS Pass</a>
                 <p class="foot">Pagamento único parcelado (não é mensalidade recorrente). Condições do checkout oficial da TDS prevalecem.</p>
             </div>
         </div>

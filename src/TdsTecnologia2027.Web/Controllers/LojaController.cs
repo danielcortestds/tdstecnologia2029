@@ -50,7 +50,11 @@ public class LojaController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Limpar() => await EstadoJson(true, "Carrinho esvaziado.");
+    public async Task<IActionResult> Limpar()
+    {
+        _carrinho.Limpar();
+        return await EstadoJson(true, "Carrinho esvaziado.");
+    }
 
     [HttpGet]
     public async Task<IActionResult> Mini() => await EstadoJson(true, null);
@@ -67,6 +71,11 @@ public class LojaController : Controller
             .FirstOrDefaultAsync(c => c.Slug == slug && c.AVenda && c.Status == StatusCursoOnline.Publicado);
         if (curso != null)
         {
+            // "Comprar agora" é compra DIRETA de 1 curso: zera o carrinho antes de
+            // adicionar, para não somar com o que o cliente já tinha na sacola
+            // (corrige o bug "Power BI + Python = R$ 1.980"). O botão "Adicionar"
+            // da vitrine continua sendo um carrinho multi-item normal.
+            _carrinho.Limpar();
             await _carrinho.AdicionarAsync(curso.Id);
             // Leva o slug do curso na URL do checkout para o GTM/GA identificar
             // (Page Path), além do evento begin_checkout no dataLayer da página.
@@ -209,6 +218,7 @@ public class LojaController : Controller
 
         var vm = new CheckoutViewModel { Itens = itens, Total = itens.Sum(i => i.Preco) };
         ViewBag.BeginCheckoutJson = MontarBeginCheckoutJson(itens);
+        ViewBag.CursoDataLayerJson = MontarCursoDataLayerJson(itens);
 
         // Pré-preenche os dados SOMENTE se for um ALUNO logado (comprando outro
         // curso) — nunca a sessão de admin, para não confundir o comprador.
@@ -229,6 +239,7 @@ public class LojaController : Controller
         model.Itens = itens;
         model.Total = itens.Sum(i => i.Preco);
         ViewBag.BeginCheckoutJson = MontarBeginCheckoutJson(itens);
+        ViewBag.CursoDataLayerJson = MontarCursoDataLayerJson(itens);
 
         if (itens.Count == 0)
         {
@@ -318,6 +329,11 @@ public class LojaController : Controller
 
         ViewBag.Estado = pedido.Status == StatusPedido.Pago ? "pago" : "processando";
         ViewBag.Email = pedido.EmailCliente;
+        // Só expõe o evento "purchase" quando o pagamento está aprovado; a view
+        // dispara 1x por pedido (dedup no sessionStorage), pois o estado
+        // "processando" recarrega e pode reentrar em "pago".
+        if (pedido.Status == StatusPedido.Pago)
+            ViewBag.PurchaseJson = await MontarPurchaseJsonAsync(pedido);
         return View(pedido);
     }
 
@@ -411,6 +427,91 @@ public class LojaController : Controller
             }
         };
         return System.Text.Json.JsonSerializer.Serialize(payload);
+    }
+
+    /// <summary>
+    /// Monta o JSON com os dados do curso para o dataLayer da página de checkout,
+    /// no formato combinado com o Tag Manager (curso_slug / curso_nome / curso_valor
+    /// / curso_valor_pix / curso_moeda). Carrinho de 1 item → aquele curso; vários
+    /// itens → total somado com slug genérico "multiplos".
+    /// </summary>
+    private string MontarCursoDataLayerJson(List<ItemCarrinho> itens)
+    {
+        var total = itens.Sum(i => i.Preco);
+        string slug, nome;
+        if (itens.Count == 1)
+        {
+            slug = string.IsNullOrWhiteSpace(itens[0].Slug) ? itens[0].CursoOnlineId.ToString() : itens[0].Slug!;
+            nome = itens[0].Nome;
+        }
+        else
+        {
+            slug = "multiplos";
+            nome = $"{itens.Count} cursos";
+        }
+        var payload = new
+        {
+            curso_slug = slug,
+            curso_nome = nome,
+            curso_valor = total,
+            curso_valor_pix = decimal.Round(total * 0.9m, 2),
+            curso_moeda = "BRL"
+        };
+        return System.Text.Json.JsonSerializer.Serialize(payload);
+    }
+
+    /// <summary>
+    /// Monta o JSON do evento GA4 "purchase" para o dataLayer da página de confirmação,
+    /// no formato combinado com o Tag Manager. O valor é o realmente recebido (no Pix já
+    /// vem com o desconto; senão, o total). payment_type é normalizado para pix/cartao/boleto.
+    /// </summary>
+    private async Task<string> MontarPurchaseJsonAsync(Pedido pedido)
+    {
+        var item = pedido.Itens.FirstOrDefault();
+        string slug = string.Empty, nome = string.Empty;
+        if (pedido.Itens.Count > 1)
+        {
+            slug = "multiplos";
+            nome = $"{pedido.Itens.Count} itens";
+        }
+        else if (item != null)
+        {
+            if (item.PlanoAssinaturaId.HasValue)
+            {
+                slug = "tds-pass";
+                nome = "TDS Pass";
+            }
+            else if (item.CursoOnlineId.HasValue)
+            {
+                var c = await _db.CursosOnline.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.Id == item.CursoOnlineId.Value);
+                slug = c?.Slug ?? item.CursoOnlineId.Value.ToString();
+                nome = c?.Nome ?? item.Descricao ?? string.Empty;
+            }
+        }
+
+        var payload = new
+        {
+            @event = "purchase",
+            transaction_id = pedido.OrderNsu,
+            value = pedido.ValorRecebido ?? pedido.Total,
+            currency = "BRL",
+            payment_type = MapearMetodoPagamento(pedido.MetodoPagamento),
+            curso_slug = slug,
+            curso_nome = nome
+        };
+        return System.Text.Json.JsonSerializer.Serialize(payload);
+    }
+
+    /// <summary>Normaliza o método (código da InfinitePay) para pix / cartao / boleto.</summary>
+    private static string MapearMetodoPagamento(string? metodo)
+    {
+        if (string.IsNullOrWhiteSpace(metodo)) return string.Empty;
+        var m = metodo.ToLowerInvariant();
+        if (m.Contains("pix")) return "pix";
+        if (m.Contains("boleto")) return "boleto";
+        if (m.Contains("credit") || m.Contains("card") || m.Contains("cart")) return "cartao";
+        return m;
     }
 
     /// <summary>Localiza o pedido por order_nsu ou, se não achar, pelo slug da fatura.</summary>

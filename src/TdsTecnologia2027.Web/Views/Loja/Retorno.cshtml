@@ -3,6 +3,7 @@
     Layout = "_LayoutLoja";
     ViewData["Title"] = "Pagamento";
     var estado = ViewBag.Estado as string ?? "erro";
+    var purchaseJson = ViewBag.PurchaseJson as string;
 }
 
 @if (estado == "pago")
@@ -14,6 +15,21 @@
         <a href="/Aluno" class="btn btn-tds mt-3" style="max-width:280px; margin:0 auto;"><i class="bi bi-play-circle me-1"></i>Acessar meus cursos</a>
         <p class="text-muted-2 small mt-3">Não recebeu o e-mail? Confira o spam ou fale conosco pelo WhatsApp.</p>
     </div>
+
+    @* GA4 / GTM — evento "purchase", 1x por pedido. O estado "processando" recarrega e
+       pode reentrar em "pago", então deduplicamos no sessionStorage pelo Id do pedido. *@
+    @if (!string.IsNullOrEmpty(purchaseJson))
+    {
+        <script>
+            (function () {
+                var key = 'tds_purchase_@Model.Id';
+                try { if (sessionStorage.getItem(key)) return; } catch (e) { }
+                window.dataLayer = window.dataLayer || [];
+                window.dataLayer.push(@Html.Raw(purchaseJson));
+                try { sessionStorage.setItem(key, '1'); } catch (e) { }
+            })();
+        </script>
+    }
 }
 else if (estado == "processando")
 {

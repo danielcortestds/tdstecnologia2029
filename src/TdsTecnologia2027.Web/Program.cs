@@ -22,6 +22,7 @@ builder.Services.AddScoped<TdsTecnologia2027.Web.Services.IEmailSender,
 // Carrinho de compras (loja de cursos online) — guardado na sessão do visitante.
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CarrinhoService>();
+builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CupomService>();
 
 // Loja / pagamento (InfinitePay) e liberação de acesso (compra e vouchers).
 builder.Services.AddHttpClient();

@@ -23,6 +23,7 @@ public class ItemCarrinho
 public class CarrinhoService
 {
     private const string ChaveSessao = "carrinho_cursos";
+    private const string ChaveCupom = "carrinho_cupom";
     private readonly IHttpContextAccessor _http;
     private readonly ApplicationDbContext _db;
 
@@ -72,7 +73,27 @@ public class CarrinhoService
         if (ids.Remove(cursoOnlineId)) GravarIds(ids);
     }
 
-    public void Limpar() => Sessao.Remove(ChaveSessao);
+    public void Limpar()
+    {
+        Sessao.Remove(ChaveSessao);
+        Sessao.Remove(ChaveCupom);
+    }
+
+    // ── Cupom de desconto aplicado ao carrinho (guardado na sessão) ──────────
+    /// <summary>Grava (ou remove, se vazio) o código do cupom aplicado ao carrinho.</summary>
+    public void AplicarCupom(string? codigo)
+    {
+        var cod = CupomService.Normalizar(codigo);
+        if (cod.Length == 0) Sessao.Remove(ChaveCupom);
+        else Sessao.SetString(ChaveCupom, cod);
+    }
+
+    /// <summary>Código do cupom atualmente aplicado ao carrinho (ou null).</summary>
+    public string? CupomCodigo()
+    {
+        var cod = Sessao.GetString(ChaveCupom);
+        return string.IsNullOrEmpty(cod) ? null : cod;
+    }
 
     /// <summary>Resolve os itens do carrinho com nome/preço atuais do banco.</summary>
     public async Task<List<ItemCarrinho>> ItensAsync()

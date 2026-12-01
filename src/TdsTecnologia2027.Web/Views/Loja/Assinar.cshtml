@@ -25,23 +25,35 @@
             {
                 <span class="text-muted-2"><s>@plano.PrecoDe.Value.ToString("C", pt)</s></span>
             }
-            <strong>@plano.Preco.ToString("C", pt)</strong>
+            <strong id="pass-total">@plano.Preco.ToString("C", pt)</strong>
         </span>
     </div>
     <div class="loja-resumo-item" style="border-bottom:none; margin-top:6px; align-items:baseline;">
         <span style="font-weight:700;">A partir de</span>
-        <span><strong style="color:var(--tds-teal); font-size:1.7rem;">R$ 189</strong><span class="text-muted-2" style="font-size:1rem;">/mês</span></span>
+        <span><strong style="color:var(--tds-teal); font-size:1.7rem;" id="pass-mensal">@((plano.Preco / 10m).ToString("C0", pt))</strong><span class="text-muted-2" style="font-size:1rem;">/mês</span></span>
     </div>
+
+    @* ── Cupom de desconto (só o cupom geral vale para o Pass) ──────────── *@
+    <div style="border-top:1px solid rgba(148,163,184,0.14); margin-top:10px; padding-top:12px;">
+        <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" id="cupom-input" value="@Model.Cupom" placeholder="Cupom de desconto"
+                   autocomplete="off" maxlength="30"
+                   style="flex:1; text-transform:uppercase; background:#0b1220; border:1px solid rgba(148,163,184,0.3); color:#e2e8f0; border-radius:8px; padding:8px 12px; font-size:.95rem;" />
+            <button type="button" id="cupom-aplicar" style="white-space:nowrap; background:transparent; border:1px solid var(--tds-teal); color:var(--tds-teal); font-weight:700; border-radius:8px; padding:8px 16px; cursor:pointer;">Aplicar</button>
+        </div>
+        <div id="cupom-msg" class="small" style="margin-top:6px; min-height:1.1em; color:#94a3b8;"></div>
+    </div>
+
     <div style="border-top:1px solid rgba(148,163,184,0.14); margin-top:10px; padding-top:10px; display:flex; align-items:center; gap:8px;">
         <i class="bi bi-credit-card-2-front" style="color:var(--tds-teal); font-size:1.05rem;"></i>
         <span class="small" style="color:#cbd5e1;">
-            em 10&times; de <strong style="color:#f1f5f9;">@((plano.Preco / 10m).ToString("C", pt))</strong> sem juros no cartão &middot; total @plano.Preco.ToString("C", pt)
+            em 10&times; de <strong style="color:#f1f5f9;" id="pass-parcela">@((plano.Preco / 10m).ToString("C", pt))</strong> sem juros no cartão &middot; total <span id="pass-total2">@plano.Preco.ToString("C", pt)</span>
         </span>
     </div>
     <div style="margin-top:8px; display:flex; align-items:center; gap:8px;">
         <i class="bi bi-qr-code" style="color:var(--tds-teal); font-size:1.05rem;"></i>
         <span class="small" style="color:#cbd5e1;">
-            ou <strong style="color:#f1f5f9;">@((plano.Preco * 0.9m).ToString("C", pt)) no Pix</strong>
+            ou <strong style="color:#f1f5f9;"><span id="pass-pix">@((plano.Preco * 0.9m).ToString("C", pt))</span> no Pix</strong>
             <span style="color:var(--tds-teal); font-weight:700;">(10% de desconto)</span>
         </span>
     </div>
@@ -49,6 +61,7 @@
 
 <form id="assinar-form" asp-action="Assinar" method="post">
     <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+    <input type="hidden" asp-for="Cupom" id="cupom-hidden" />
     <div class="mb-3">
         <label asp-for="Nome" class="form-label"></label>
         <input asp-for="Nome" class="form-control" placeholder="Seu nome completo" />
@@ -96,6 +109,64 @@
                     });
                 });
             }
+        })();
+    </script>
+    <script>
+        // Cupom de desconto no TDS Pass (só o cupom geral vale). Atualiza os valores
+        // ao vivo e guarda o código no campo oculto, revalidado no servidor ao enviar.
+        (function () {
+            var input = document.getElementById('cupom-input');
+            var btn = document.getElementById('cupom-aplicar');
+            var msg = document.getElementById('cupom-msg');
+            var hidden = document.getElementById('cupom-hidden');
+            if (!input || !btn) return;
+
+            function setMsg(html, cor) { msg.innerHTML = html; msg.style.color = cor; }
+
+            function aplicar(codigo) {
+                btn.disabled = true;
+                fetch('/Loja/AplicarCupomPass', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: 'codigo=' + encodeURIComponent(codigo || '')
+                }).then(function (r) { return r.json(); }).then(function (d) {
+                    btn.disabled = false;
+                    if (d.total != null) {
+                        document.getElementById('pass-total').textContent = d.totalFormatado;
+                        document.getElementById('pass-total2').textContent = d.totalFormatado;
+                        document.getElementById('pass-mensal').textContent = d.mensalFormatado;
+                        document.getElementById('pass-parcela').textContent = d.parcelaFormatada;
+                        document.getElementById('pass-pix').textContent = d.pixFormatado;
+                    }
+                    if (d.ok && d.aplicado) {
+                        hidden.value = d.codigo;
+                        input.value = d.codigo;
+                        setMsg('Cupom <strong>' + d.codigo + '</strong> aplicado: ' + d.pct +
+                            '% de desconto. <a href="#" id="cupom-remover" style="color:#94a3b8;">remover</a>', '#5eead4');
+                    } else if (d.ok) {
+                        hidden.value = '';
+                        input.value = '';
+                        setMsg(d.mensagem || '', '#94a3b8');
+                    } else {
+                        hidden.value = '';
+                        setMsg(d.mensagem || 'Cupom inválido.', '#fca5a5');
+                    }
+                }).catch(function () {
+                    btn.disabled = false;
+                    setMsg('Erro ao aplicar o cupom. Tente de novo.', '#fca5a5');
+                });
+            }
+
+            btn.addEventListener('click', function () { aplicar(input.value); });
+            input.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); aplicar(input.value); }
+            });
+            msg.addEventListener('click', function (e) {
+                if (e.target && e.target.id === 'cupom-remover') { e.preventDefault(); input.value = ''; aplicar(''); }
+            });
+
+            // Revalida um cupom já preenchido (ex.: voltou do POST com erro de validação).
+            if (input.value.trim()) aplicar(input.value);
         })();
     </script>
 }

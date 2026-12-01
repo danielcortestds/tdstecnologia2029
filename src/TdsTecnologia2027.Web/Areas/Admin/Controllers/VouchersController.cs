@@ -36,10 +36,17 @@ public class VouchersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(int cursoOnlineId, int quantidade = 1, int usosMaximos = 1,
-        DateTime? validade = null, string? observacao = null)
+    public async Task<IActionResult> Create(TipoVoucher tipo = TipoVoucher.Acesso, int? cursoOnlineId = null,
+        int quantidade = 1, int usosMaximos = 1, DateTime? validade = null, string? observacao = null,
+        string? codigo = null, int? descontoPercentual = null)
     {
-        var curso = await _db.CursosOnline.FindAsync(cursoOnlineId);
+        usosMaximos = Math.Clamp(usosMaximos, 1, 100000);
+
+        if (tipo == TipoVoucher.Desconto)
+            return await CriarDescontoAsync(codigo, descontoPercentual, cursoOnlineId, usosMaximos, validade, observacao);
+
+        // ── Voucher de ACESSO (fluxo original: curso obrigatório, código automático) ──
+        var curso = cursoOnlineId.HasValue ? await _db.CursosOnline.FindAsync(cursoOnlineId.Value) : null;
         if (curso == null)
         {
             ModelState.AddModelError(string.Empty, "Selecione um curso válido.");
@@ -48,16 +55,15 @@ public class VouchersController : Controller
         }
 
         quantidade = Math.Clamp(quantidade, 1, 500);
-        usosMaximos = Math.Clamp(usosMaximos, 1, 100000);
 
         var gerados = new List<Voucher>();
         for (var i = 0; i < quantidade; i++)
         {
-            var codigo = await GerarCodigoUnicoAsync();
             gerados.Add(new Voucher
             {
-                Codigo = codigo,
-                CursoOnlineId = cursoOnlineId,
+                Codigo = await GerarCodigoUnicoAsync(),
+                Tipo = TipoVoucher.Acesso,
+                CursoOnlineId = curso.Id,
                 UsosMaximos = usosMaximos,
                 Validade = validade,
                 Observacao = observacao?.Trim(),
@@ -67,7 +73,56 @@ public class VouchersController : Controller
         _db.Vouchers.AddRange(gerados);
         await _db.SaveChangesAsync();
 
-        TempData["Sucesso"] = $"{quantidade} voucher(s) gerado(s) para o curso \"{curso.Nome}\".";
+        TempData["Sucesso"] = $"{quantidade} voucher(s) de acesso gerado(s) para o curso \"{curso.Nome}\".";
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Cria um cupom de desconto % (código personalizado, curso opcional = global).</summary>
+    private async Task<IActionResult> CriarDescontoAsync(string? codigo, int? descontoPercentual,
+        int? cursoOnlineId, int usosMaximos, DateTime? validade, string? observacao)
+    {
+        var cod = (codigo ?? string.Empty).Trim().ToUpperInvariant();
+
+        if (cod.Length < 3)
+            ModelState.AddModelError(string.Empty, "Informe um código de cupom com ao menos 3 caracteres (ex.: PROMO20).");
+        else if (cod.Length > 30)
+            ModelState.AddModelError(string.Empty, "O código do cupom deve ter no máximo 30 caracteres.");
+        else if (await _db.Vouchers.AnyAsync(v => v.Codigo == cod))
+            ModelState.AddModelError(string.Empty, $"Já existe um voucher com o código \"{cod}\".");
+
+        if (descontoPercentual is not (>= 1 and <= 100))
+            ModelState.AddModelError(string.Empty, "O desconto deve ser um percentual entre 1 e 100.");
+
+        // Curso opcional: em branco = cupom global. Se informado, precisa existir.
+        CursoOnline? cursoAlvo = null;
+        if (cursoOnlineId.HasValue)
+        {
+            cursoAlvo = await _db.CursosOnline.FindAsync(cursoOnlineId.Value);
+            if (cursoAlvo == null)
+                ModelState.AddModelError(string.Empty, "Curso selecionado inválido.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            await PopularCursosAsync();
+            return View();
+        }
+
+        _db.Vouchers.Add(new Voucher
+        {
+            Codigo = cod,
+            Tipo = TipoVoucher.Desconto,
+            DescontoPercentual = descontoPercentual,
+            CursoOnlineId = cursoAlvo?.Id, // null = global
+            UsosMaximos = usosMaximos,
+            Validade = validade,
+            Observacao = observacao?.Trim(),
+            Ativo = true
+        });
+        await _db.SaveChangesAsync();
+
+        var escopo = cursoAlvo == null ? "qualquer curso / TDS Pass" : $"curso \"{cursoAlvo.Nome}\"";
+        TempData["Sucesso"] = $"Cupom de desconto \"{cod}\" ({descontoPercentual}%) criado para {escopo}.";
         return RedirectToAction(nameof(Index));
     }
 

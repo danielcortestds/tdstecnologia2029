@@ -44,6 +44,13 @@ public class VoucherController : Controller
             ModelState.AddModelError(nameof(model.Codigo), "Voucher não encontrado. Confira o código.");
             return View(model);
         }
+        // Esta página é só para vouchers de ACESSO. Cupom de desconto se usa no checkout.
+        if (voucher.Tipo != TipoVoucher.Acesso || voucher.CursoOnlineId == null)
+        {
+            ModelState.AddModelError(nameof(model.Codigo),
+                "Este código é um cupom de desconto — use-o na finalização da compra, não aqui.");
+            return View(model);
+        }
         if (!voucher.Disponivel())
         {
             ModelState.AddModelError(nameof(model.Codigo), "Este voucher não está mais disponível (expirado ou já utilizado).");
@@ -52,7 +59,7 @@ public class VoucherController : Controller
 
         // Libera o acesso ao curso do voucher.
         var resultado = await _matricula.ProvisionarAsync(
-            model.Nome, model.Email, null, new[] { voucher.CursoOnlineId });
+            model.Nome, model.Email, null, new[] { voucher.CursoOnlineId.Value });
 
         // Marca o uso + registra o resgate (auditoria).
         voucher.UsosFeitos += 1;

@@ -5,29 +5,62 @@
 
 <div class="mb-4">
     <h3 class="mb-1"><i class="bi bi-ticket-perforated me-2"></i>Gerar vouchers</h3>
-    <p class="text-muted mb-0">Cria um ou vários códigos para liberar um curso online.</p>
+    <p class="text-muted mb-0">Crie códigos de <strong>acesso grátis</strong> a um curso ou <strong>cupons de desconto %</strong> para o checkout.</p>
 </div>
 
 <div class="card shadow-sm border-0">
     <div class="card-body">
         <form asp-action="Create" method="post">
             <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold d-block">Tipo de voucher</label>
+                <div class="btn-group" role="group">
+                    <input type="radio" class="btn-check" name="tipo" id="tipoAcesso" value="Acesso" checked>
+                    <label class="btn btn-outline-primary" for="tipoAcesso"><i class="bi bi-unlock me-1"></i>Acesso grátis</label>
+                    <input type="radio" class="btn-check" name="tipo" id="tipoDesconto" value="Desconto">
+                    <label class="btn btn-outline-primary" for="tipoDesconto"><i class="bi bi-percent me-1"></i>Desconto %</label>
+                </div>
+                <div class="form-text" id="tipoAjuda">Gera códigos que liberam um curso sem compra (resgatados em /Voucher/Resgatar).</div>
+            </div>
+
             <div class="row g-3">
-                <div class="col-md-8">
+                <!-- Campos do tipo ACESSO -->
+                <div class="col-md-8 tipo-acesso">
                     <label class="form-label fw-semibold">Curso</label>
-                    <select name="cursoOnlineId" class="form-select" asp-items="cursos" required>
+                    <select name="cursoOnlineId" class="form-select" asp-items="cursos" data-grupo="acesso">
                         <option value="">Selecione o curso...</option>
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-4 tipo-acesso">
                     <label class="form-label fw-semibold">Quantidade de vouchers</label>
-                    <input name="quantidade" type="number" value="1" min="1" max="500" class="form-control" />
+                    <input name="quantidade" type="number" value="1" min="1" max="500" class="form-control" data-grupo="acesso" />
                     <div class="form-text">Gera vários códigos de uma vez (até 500).</div>
                 </div>
+
+                <!-- Campos do tipo DESCONTO -->
+                <div class="col-md-5 tipo-desconto" style="display:none;">
+                    <label class="form-label fw-semibold">Código do cupom</label>
+                    <input name="codigo" class="form-control text-uppercase" placeholder="ex.: PROMO20" maxlength="30" data-grupo="desconto" disabled />
+                    <div class="form-text">O que o cliente digita no checkout.</div>
+                </div>
+                <div class="col-md-3 tipo-desconto" style="display:none;">
+                    <label class="form-label fw-semibold">Desconto (%)</label>
+                    <input name="descontoPercentual" type="number" min="1" max="100" class="form-control" placeholder="ex.: 20" data-grupo="desconto" disabled />
+                </div>
+                <div class="col-md-4 tipo-desconto" style="display:none;">
+                    <label class="form-label fw-semibold">Curso (opcional)</label>
+                    <select name="cursoOnlineId" class="form-select" asp-items="cursos" data-grupo="desconto" disabled>
+                        <option value="">— qualquer curso / TDS Pass —</option>
+                    </select>
+                    <div class="form-text">Em branco = vale para tudo.</div>
+                </div>
+
+                <!-- Campos comuns -->
                 <div class="col-md-4">
-                    <label class="form-label fw-semibold">Usos por voucher</label>
+                    <label class="form-label fw-semibold">Usos máximos</label>
                     <input name="usosMaximos" type="number" value="1" min="1" class="form-control" />
-                    <div class="form-text">1 = uso único (recomendado).</div>
+                    <div class="form-text"><span class="usos-acesso">1 = uso único (recomendado).</span><span class="usos-desconto" style="display:none;">Quantas vezes o cupom pode ser usado.</span></div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-semibold">Validade (opcional)</label>
@@ -45,3 +78,36 @@
         </form>
     </div>
 </div>
+
+@section Scripts {
+<script>
+(function () {
+    var radios = document.querySelectorAll('input[name="tipo"]');
+    var ajuda = document.getElementById('tipoAjuda');
+
+    function setGrupo(grupo, ativo) {
+        document.querySelectorAll('.tipo-' + grupo).forEach(function (el) {
+            el.style.display = ativo ? '' : 'none';
+        });
+        // Habilita só os campos do tipo ativo, para o outro não ser enviado nem validado.
+        document.querySelectorAll('[data-grupo="' + grupo + '"]').forEach(function (el) {
+            el.disabled = !ativo;
+        });
+    }
+
+    function aplicar() {
+        var desconto = document.getElementById('tipoDesconto').checked;
+        setGrupo('acesso', !desconto);
+        setGrupo('desconto', desconto);
+        document.querySelector('.usos-acesso').style.display = desconto ? 'none' : '';
+        document.querySelector('.usos-desconto').style.display = desconto ? '' : 'none';
+        ajuda.textContent = desconto
+            ? 'Cria 1 cupom de desconto usado no checkout (loja e TDS Pass).'
+            : 'Gera códigos que liberam um curso sem compra (resgatados em /Voucher/Resgatar).';
+    }
+
+    radios.forEach(function (r) { r.addEventListener('change', aplicar); });
+    aplicar();
+})();
+</script>
+}

@@ -16,6 +16,7 @@ namespace TdsTecnologia2027.Web.Controllers;
 public class LojaController : Controller
 {
     private readonly CarrinhoService _carrinho;
+    private readonly CupomService _cupom;
     private readonly InfinitePayService _infinite;
     private readonly MatriculaService _matricula;
     private readonly IEmailSender _email;
@@ -23,10 +24,11 @@ public class LojaController : Controller
     private readonly ILogger<LojaController> _logger;
 
     public LojaController(
-        CarrinhoService carrinho, InfinitePayService infinite, MatriculaService matricula,
+        CarrinhoService carrinho, CupomService cupom, InfinitePayService infinite, MatriculaService matricula,
         IEmailSender email, ApplicationDbContext db, ILogger<LojaController> logger)
     {
         _carrinho = carrinho;
+        _cupom = cupom;
         _infinite = infinite;
         _matricula = matricula;
         _email = email;
@@ -58,6 +60,139 @@ public class LojaController : Controller
 
     [HttpGet]
     public async Task<IActionResult> Mini() => await EstadoJson(true, null);
+
+    // ── Cupom de desconto ────────────────────────────────────────────────────
+    /// <summary>
+    /// Aplica (ou remove, se vazio) um cupom de desconto ao carrinho do checkout.
+    /// Guarda o código na sessão e devolve os totais recalculados para a página
+    /// atualizar ao vivo. Chamado por AJAX na tela de checkout.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> AplicarCupom(string? codigo)
+    {
+        var pt = new System.Globalization.CultureInfo("pt-BR");
+        var itens = await _carrinho.ItensAsync();
+        var original = itens.Sum(i => i.Preco);
+
+        // Vazio = remover o cupom.
+        if (string.IsNullOrWhiteSpace(codigo))
+        {
+            _carrinho.AplicarCupom(null);
+            return Json(new { ok = true, aplicado = false, mensagem = "",
+                total = original, totalFormatado = original.ToString("C", pt),
+                parcelaFormatada = (original / 10m).ToString("C", pt),
+                pixFormatado = (original * 0.9m).ToString("C", pt) });
+        }
+
+        var cupom = await _cupom.ObterValidoAsync(codigo);
+        if (cupom == null)
+            return Json(new { ok = false, aplicado = false, mensagem = "Cupom inválido ou expirado." });
+
+        var (total, _, desconto) = CalcularDescontoCarrinho(itens, cupom);
+        if (desconto <= 0)
+            return Json(new { ok = false, aplicado = false,
+                mensagem = "Este cupom não vale para o(s) curso(s) do seu carrinho." });
+
+        _carrinho.AplicarCupom(cupom.Codigo);
+        var escopo = cupom.CursoOnlineId == null ? "qualquer curso" : "curso específico";
+        return Json(new
+        {
+            ok = true,
+            aplicado = true,
+            codigo = cupom.Codigo,
+            pct = cupom.DescontoPercentual,
+            escopo,
+            mensagem = $"Cupom {cupom.Codigo} aplicado: {cupom.DescontoPercentual}% de desconto.",
+            totalOriginal = original,
+            total,
+            desconto,
+            totalOriginalFormatado = original.ToString("C", pt),
+            totalFormatado = total.ToString("C", pt),
+            descontoFormatado = desconto.ToString("C", pt),
+            pixFormatado = (total * 0.9m).ToString("C", pt),
+            parcelaFormatada = (total / 10m).ToString("C", pt)
+        });
+    }
+
+    /// <summary>
+    /// Pré-visualiza o desconto de um cupom sobre o TDS Pass (só o cupom global
+    /// vale). Não guarda nada: a assinatura revalida no POST pelo campo oculto.
+    /// </summary>
+    [HttpPost]
+    public async Task<IActionResult> AplicarCupomPass(string? codigo)
+    {
+        var pt = new System.Globalization.CultureInfo("pt-BR");
+        var plano = await PlanoAtivoAsync();
+        if (plano == null) return Json(new { ok = false, mensagem = "Plano indisponível." });
+
+        // Resposta com os valores de um dado preço (usada tanto no preço cheio quanto no com desconto).
+        object Resposta(bool ok, bool aplicado, decimal preco, string? cod, int? pct, string mensagem) => new
+        {
+            ok,
+            aplicado,
+            codigo = cod,
+            pct,
+            mensagem,
+            total = preco,
+            totalFormatado = preco.ToString("C0", pt),
+            mensalFormatado = (preco / 10m).ToString("C0", pt),
+            parcelaFormatada = (preco / 10m).ToString("C", pt),
+            pixFormatado = (preco * 0.9m).ToString("C0", pt)
+        };
+
+        if (string.IsNullOrWhiteSpace(codigo))
+            return Json(Resposta(true, false, plano.Preco, null, null, ""));
+
+        var cupom = await _cupom.ObterValidoAsync(codigo);
+        if (cupom == null || !cupom.AplicaAoPass())
+            return Json(Resposta(false, false, plano.Preco, null, null,
+                "Cupom inválido para a assinatura (use um cupom geral)."));
+
+        var total = CupomService.PrecoComDesconto(plano.Preco, cupom.DescontoPercentual ?? 0);
+        return Json(Resposta(true, true, total, cupom.Codigo, cupom.DescontoPercentual,
+            $"Cupom {cupom.Codigo} aplicado: {cupom.DescontoPercentual}% de desconto."));
+    }
+
+    /// <summary>
+    /// Calcula o total do carrinho com o cupom aplicado item a item (cupom por
+    /// curso incide só no curso alvo; global incide em tudo). Retorna o total
+    /// com desconto, o total cheio e o valor descontado.
+    /// </summary>
+    private static (decimal total, decimal original, decimal desconto) CalcularDescontoCarrinho(
+        List<ItemCarrinho> itens, Voucher? cupom)
+    {
+        var original = itens.Sum(i => i.Preco);
+        if (cupom == null || !cupom.EhDesconto) return (original, original, 0m);
+
+        var pct = cupom.DescontoPercentual ?? 0;
+        var total = itens.Sum(i => cupom.AplicaAoCurso(i.CursoOnlineId)
+            ? CupomService.PrecoComDesconto(i.Preco, pct)
+            : i.Preco);
+        return (total, original, original - total);
+    }
+
+    /// <summary>
+    /// Lê o cupom guardado na sessão e o valida contra o carrinho atual. Se não
+    /// existe, expirou ou não aplica a nenhum item, remove-o da sessão e devolve
+    /// sem desconto. Usado no GET e no POST do checkout (fonte única da verdade).
+    /// </summary>
+    private async Task<(Voucher? cupom, decimal total, decimal original, decimal desconto)> ResolverCupomCarrinhoAsync(
+        List<ItemCarrinho> itens)
+    {
+        var original = itens.Sum(i => i.Preco);
+        var codigo = _carrinho.CupomCodigo();
+        if (string.IsNullOrEmpty(codigo)) return (null, original, original, 0m);
+
+        var cupom = await _cupom.ObterValidoAsync(codigo);
+        if (cupom != null)
+        {
+            var (total, _, desconto) = CalcularDescontoCarrinho(itens, cupom);
+            if (desconto > 0) return (cupom, total, original, desconto);
+        }
+
+        _carrinho.AplicarCupom(null); // cupom guardado deixou de valer → descarta
+        return (null, original, original, 0m);
+    }
 
     /// <summary>
     /// "Comprar agora" a partir de um hotsite: adiciona o curso (pelo slug) ao
@@ -113,17 +248,28 @@ public class LojaController : Controller
 
         if (!ModelState.IsValid) return View(model);
 
+        // Cupom (opcional): só o cupom GLOBAL vale para o Pass. Revalida no servidor.
+        var cupom = await _cupom.ObterValidoAsync(model.Cupom);
+        if (cupom != null && !cupom.AplicaAoPass()) cupom = null;
+        var precoFinal = cupom != null
+            ? CupomService.PrecoComDesconto(plano.Preco, cupom.DescontoPercentual ?? 0)
+            : plano.Preco;
+        var descontoPass = plano.Preco - precoFinal;
+
         // Pedido de assinatura (um item = o plano). Reaproveita o fluxo InfinitePay.
         var pedido = new Pedido
         {
             NomeCliente = model.Nome.Trim(),
             EmailCliente = model.Email.Trim().ToLowerInvariant(),
             TelefoneCliente = model.Telefone?.Trim(),
-            Total = plano.Preco,
+            Total = precoFinal,
+            VoucherId = cupom?.Id,
+            CupomCodigo = cupom?.Codigo,
+            DescontoValor = descontoPass > 0 ? descontoPass : null,
             Status = StatusPedido.Pendente,
             Itens = new List<PedidoItem>
             {
-                new() { PlanoAssinaturaId = plano.Id, Descricao = $"{plano.Nome} — acesso anual a todos os cursos", Preco = plano.Preco }
+                new() { PlanoAssinaturaId = plano.Id, Descricao = $"{plano.Nome} — acesso anual a todos os cursos", Preco = precoFinal }
             }
         };
         _db.Pedidos.Add(pedido);
@@ -216,9 +362,18 @@ public class LojaController : Controller
             return Redirect("/#features");
         }
 
-        var vm = new CheckoutViewModel { Itens = itens, Total = itens.Sum(i => i.Preco) };
-        ViewBag.BeginCheckoutJson = MontarBeginCheckoutJson(itens);
-        ViewBag.CursoDataLayerJson = MontarCursoDataLayerJson(itens);
+        var (cupom, total, original, desconto) = await ResolverCupomCarrinhoAsync(itens);
+        var vm = new CheckoutViewModel
+        {
+            Itens = itens,
+            Total = total,
+            TotalOriginal = original,
+            CupomCodigo = cupom?.Codigo,
+            DescontoPercentual = cupom?.DescontoPercentual,
+            DescontoValor = desconto
+        };
+        ViewBag.BeginCheckoutJson = MontarBeginCheckoutJson(itens, total);
+        ViewBag.CursoDataLayerJson = MontarCursoDataLayerJson(itens, total);
 
         // Pré-preenche os dados SOMENTE se for um ALUNO logado (comprando outro
         // curso) — nunca a sessão de admin, para não confundir o comprador.
@@ -236,10 +391,16 @@ public class LojaController : Controller
     public async Task<IActionResult> Checkout(CheckoutViewModel model)
     {
         var itens = await _carrinho.ItensAsync();
+        // Revalida o cupom da sessão contra o carrinho (nunca confia no cliente).
+        var (cupom, total, original, desconto) = await ResolverCupomCarrinhoAsync(itens);
         model.Itens = itens;
-        model.Total = itens.Sum(i => i.Preco);
-        ViewBag.BeginCheckoutJson = MontarBeginCheckoutJson(itens);
-        ViewBag.CursoDataLayerJson = MontarCursoDataLayerJson(itens);
+        model.Total = total;
+        model.TotalOriginal = original;
+        model.CupomCodigo = cupom?.Codigo;
+        model.DescontoPercentual = cupom?.DescontoPercentual;
+        model.DescontoValor = desconto;
+        ViewBag.BeginCheckoutJson = MontarBeginCheckoutJson(itens, total);
+        ViewBag.CursoDataLayerJson = MontarCursoDataLayerJson(itens, total);
 
         if (itens.Count == 0)
         {
@@ -248,19 +409,26 @@ public class LojaController : Controller
         }
         if (!ModelState.IsValid) return View(model);
 
-        // Monta e salva o pedido (Pendente).
+        // Monta e salva o pedido (Pendente). O preço de cada item já leva o desconto
+        // do cupom (cupom por curso só abate o curso alvo), e o InfinitePay cobra esse valor.
+        var pct = cupom?.DescontoPercentual ?? 0;
         var pedido = new Pedido
         {
             NomeCliente = model.Nome.Trim(),
             EmailCliente = model.Email.Trim().ToLowerInvariant(),
             TelefoneCliente = model.Telefone?.Trim(),
-            Total = model.Total,
+            Total = total,
+            VoucherId = cupom?.Id,
+            CupomCodigo = cupom?.Codigo,
+            DescontoValor = desconto > 0 ? desconto : null,
             Status = StatusPedido.Pendente,
             Itens = itens.Select(i => new PedidoItem
             {
                 CursoOnlineId = i.CursoOnlineId,
                 Descricao = i.Nome,
-                Preco = i.Preco
+                Preco = cupom != null && cupom.AplicaAoCurso(i.CursoOnlineId)
+                    ? CupomService.PrecoComDesconto(i.Preco, pct)
+                    : i.Preco
             }).ToList()
         };
         _db.Pedidos.Add(pedido);
@@ -405,7 +573,7 @@ public class LojaController : Controller
     /// que estão indo para o checkout (item_id/slug, nome, preço e link do curso).
     /// É isso que o Google Tag Manager lê para saber quais cursos entraram no checkout.
     /// </summary>
-    private string MontarBeginCheckoutJson(List<ItemCarrinho> itens)
+    private string MontarBeginCheckoutJson(List<ItemCarrinho> itens, decimal? totalOverride = null)
     {
         var req = HttpContext.Request;
         var baseUrl = $"{req.Scheme}://{req.Host}";
@@ -415,7 +583,7 @@ public class LojaController : Controller
             ecommerce = new
             {
                 currency = "BRL",
-                value = itens.Sum(i => i.Preco),
+                value = totalOverride ?? itens.Sum(i => i.Preco),
                 items = itens.Select(i => new
                 {
                     item_id = string.IsNullOrWhiteSpace(i.Slug) ? i.CursoOnlineId.ToString() : i.Slug,
@@ -435,9 +603,9 @@ public class LojaController : Controller
     /// / curso_valor_pix / curso_moeda). Carrinho de 1 item → aquele curso; vários
     /// itens → total somado com slug genérico "multiplos".
     /// </summary>
-    private string MontarCursoDataLayerJson(List<ItemCarrinho> itens)
+    private string MontarCursoDataLayerJson(List<ItemCarrinho> itens, decimal? totalOverride = null)
     {
-        var total = itens.Sum(i => i.Preco);
+        var total = totalOverride ?? itens.Sum(i => i.Preco);
         string slug, nome;
         if (itens.Count == 1)
         {
@@ -576,6 +744,16 @@ public class LojaController : Controller
         pedido.MetodoPagamento = metodo;
         // Guarda o valor informado pela InfinitePay (no Pix, já com o desconto do Pix aplicado).
         if (valorRecebidoCentavos > 0) pedido.ValorRecebido = valorRecebidoCentavos / 100m;
+
+        // Conta o uso do cupom de desconto só agora (pagamento aprovado), não no
+        // checkout — assim um checkout abandonado não gasta usos. Idempotente: este
+        // método só roda uma vez por pedido (guard de Status==Pago no topo).
+        if (pedido.VoucherId.HasValue)
+        {
+            var voucher = await _db.Vouchers.FirstOrDefaultAsync(v => v.Id == pedido.VoucherId.Value);
+            if (voucher != null) voucher.UsosFeitos += 1;
+        }
+
         await _db.SaveChangesAsync();
 
         // Cursos avulsos no pedido → matrícula vitalícia.

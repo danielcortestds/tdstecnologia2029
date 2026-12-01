@@ -732,6 +732,13 @@ namespace TdsTecnologia2027.Web.Migrations
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CupomCodigo")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("DescontoValor")
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<string>("EmailCliente")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -776,10 +783,15 @@ namespace TdsTecnologia2027.Web.Migrations
                     b.Property<decimal?>("ValorRecebido")
                         .HasColumnType("decimal(10,2)");
 
+                    b.Property<int?>("VoucherId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderNsu")
                         .IsUnique();
+
+                    b.HasIndex("VoucherId");
 
                     b.ToTable("Pedidos");
                 });
@@ -921,12 +933,18 @@ namespace TdsTecnologia2027.Web.Migrations
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("CursoOnlineId")
+                    b.Property<int?>("CursoOnlineId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("DescontoPercentual")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Observacao")
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("Tipo")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("UsosFeitos")
                         .HasColumnType("INTEGER");
@@ -1119,6 +1137,15 @@ namespace TdsTecnologia2027.Web.Migrations
                     b.Navigation("CursoOnline");
                 });
 
+            modelBuilder.Entity("TdsTecnologia2027.Web.Models.Pedido", b =>
+                {
+                    b.HasOne("TdsTecnologia2027.Web.Models.Voucher", "Voucher")
+                        .WithMany()
+                        .HasForeignKey("VoucherId");
+
+                    b.Navigation("Voucher");
+                });
+
             modelBuilder.Entity("TdsTecnologia2027.Web.Models.PedidoItem", b =>
                 {
                     b.HasOne("TdsTecnologia2027.Web.Models.CursoOnline", "CursoOnline")
@@ -1168,8 +1195,7 @@ namespace TdsTecnologia2027.Web.Migrations
                     b.HasOne("TdsTecnologia2027.Web.Models.CursoOnline", "CursoOnline")
                         .WithMany()
                         .HasForeignKey("CursoOnlineId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("CursoOnline");
                 });

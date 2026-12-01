@@ -10,6 +10,7 @@
     </div>
     <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>Gerar vouchers</a>
 </div>
+<p class="text-muted small mb-3"><i class="bi bi-info-circle me-1"></i>Vouchers de <strong>acesso</strong> liberam o curso de graça; cupons de <strong>desconto</strong> são digitados no checkout (loja e TDS Pass).</p>
 
 @if (!Model.Any())
 {
@@ -24,7 +25,7 @@ else
         <div class="table-responsive">
             <table class="table align-middle">
                 <thead>
-                    <tr><th>Código</th><th>Curso</th><th class="text-center">Usos</th><th>Validade</th><th>Status</th><th></th></tr>
+                    <tr><th>Código</th><th>Tipo</th><th>Curso / Escopo</th><th class="text-center">Usos</th><th>Validade</th><th>Status</th><th></th></tr>
                 </thead>
                 <tbody>
                     @foreach (var v in Model)
@@ -33,7 +34,26 @@ else
                         var expirado = v.Validade.HasValue && DateTime.Today > v.Validade.Value.Date;
                         <tr>
                             <td><code style="font-size:0.95rem; font-weight:600;">@v.Codigo</code></td>
-                            <td>@(v.CursoOnline?.Nome ?? "—")</td>
+                            <td>
+                                @if (v.EhDesconto)
+                                {
+                                    <span class="badge bg-info text-dark">@v.DescontoPercentual% off</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-primary">Acesso</span>
+                                }
+                            </td>
+                            <td>
+                                @if (v.EhDesconto)
+                                {
+                                    @(v.CursoOnline?.Nome ?? "Qualquer curso / TDS Pass")
+                                }
+                                else
+                                {
+                                    @(v.CursoOnline?.Nome ?? "—")
+                                }
+                            </td>
                             <td class="text-center">@v.UsosFeitos / @v.UsosMaximos</td>
                             <td>@(v.Validade?.ToString("dd/MM/yyyy") ?? "—")</td>
                             <td>

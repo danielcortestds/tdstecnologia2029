@@ -50,6 +50,18 @@ public class Pedido
     [Column(TypeName = "decimal(10,2)")]
     public decimal? ValorRecebido { get; set; }
 
+    /// <summary>Cupom de desconto aplicado (null = sem cupom). Para auditoria/relatório.</summary>
+    public int? VoucherId { get; set; }
+    public Voucher? Voucher { get; set; }
+
+    /// <summary>Snapshot do código do cupom usado (ex.: "PROMO20"), se houve.</summary>
+    [StringLength(30)]
+    public string? CupomCodigo { get; set; }
+
+    /// <summary>Valor descontado pelo cupom (diferença entre preço cheio e cobrado).</summary>
+    [Column(TypeName = "decimal(10,2)")]
+    public decimal? DescontoValor { get; set; }
+
     public StatusPedido Status { get; set; } = StatusPedido.Pendente;
 
     /// <summary>Código da fatura no InfinitePay (invoice_slug).</summary>

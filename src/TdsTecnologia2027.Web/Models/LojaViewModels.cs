@@ -22,7 +22,16 @@ public class CheckoutViewModel
     public string Telefone { get; set; } = string.Empty;
 
     public List<ItemCarrinho> Itens { get; set; } = new();
+
+    /// <summary>Total a pagar (já com o desconto do cupom, se houver).</summary>
     public decimal Total { get; set; }
+
+    // ── Cupom de desconto (preenchido quando um cupom válido está aplicado) ──
+    /// <summary>Soma dos preços cheios dos itens, antes do cupom.</summary>
+    public decimal TotalOriginal { get; set; }
+    public string? CupomCodigo { get; set; }
+    public int? DescontoPercentual { get; set; }
+    public decimal DescontoValor { get; set; }
 }
 
 /// <summary>Dados do hot site dinâmico do TDS Pass (plano + cursos incluídos).</summary>
@@ -51,6 +60,10 @@ public class AssinarViewModel
     public string Telefone { get; set; } = string.Empty;
 
     public PlanoAssinatura Plano { get; set; } = null!;
+
+    /// <summary>Cupom de desconto digitado (campo oculto; só o global vale para o Pass).</summary>
+    [StringLength(30)]
+    public string? Cupom { get; set; }
 }
 
 public class ResgateViewModel

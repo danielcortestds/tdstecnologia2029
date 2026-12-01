@@ -328,7 +328,27 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-match-v4-id-na-url", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v1", ultimoPedido = ultimoId });
+    }
+
+    /// <summary>
+    /// Diagnóstico do rastreamento pelo servidor: envia um Purchase de TESTE ao Meta
+    /// (com test_event_code) e ao GA4 (endpoint /debug) e devolve as respostas cruas.
+    /// Só funciona enquanto houver um código de evento de teste configurado
+    /// (META_TEST_EVENT_CODE) e a chave `k` for exatamente esse código — ou seja, só
+    /// durante a fase de teste. Removido o código de teste, o endpoint volta a dar 404.
+    /// Não envia nada de produção e não marca o pedido.
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> DiagRastreamento(string? k)
+    {
+        var codigo = await _conversao.CodigoTesteAtualAsync();
+        if (string.IsNullOrWhiteSpace(codigo) || k != codigo)
+            return NotFound();
+
+        var (meta, ga4) = await _conversao.TestarAsync();
+        return Json(new { meta, ga4 });
     }
 
     private async Task<IActionResult> EstadoJson(bool ok, string? mensagem)

@@ -55,12 +55,6 @@ public class ConfiguracaoLoja
     [StringLength(200)]
     [Display(Name = "GA4 — API Secret (Measurement Protocol)")]
     public string? Ga4ApiSecret { get; set; }
-
-    /// <summary>True quando dá para enviar ao Meta pelo servidor.</summary>
-    public bool MetaConfigurado =>
-        RastreamentoServidorAtivo && !string.IsNullOrWhiteSpace(MetaPixelId) && !string.IsNullOrWhiteSpace(MetaAccessToken);
-
-    /// <summary>True quando dá para enviar ao GA4 pelo servidor.</summary>
-    public bool Ga4Configurado =>
-        RastreamentoServidorAtivo && !string.IsNullOrWhiteSpace(Ga4MeasurementId) && !string.IsNullOrWhiteSpace(Ga4ApiSecret);
+    // Observação: a decisão de "ligado/configurado" (considerando variáveis de ambiente
+    // do Azure, que têm precedência) é feita em ConversaoServerService, não aqui.
 }

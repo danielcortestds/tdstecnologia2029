@@ -22,15 +22,37 @@ public class ConversaoServerService
 
     private readonly ApplicationDbContext _db;
     private readonly IHttpClientFactory _httpFactory;
+    private readonly IConfiguration _config;
     private readonly ILogger<ConversaoServerService> _logger;
 
     public ConversaoServerService(IHttpClientFactory httpFactory, ApplicationDbContext db,
-        ILogger<ConversaoServerService> logger)
+        IConfiguration config, ILogger<ConversaoServerService> logger)
     {
         _httpFactory = httpFactory;
         _db = db;
+        _config = config;
         _logger = logger;
     }
+
+    // ── Resolução das credenciais: variável de ambiente (Azure) tem precedência
+    //    sobre o campo do admin (banco). Pixel/Measurement caem para o padrão público.
+    private string? Env(string chave)
+    {
+        var v = _config[chave];
+        return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+    }
+    private string? MetaToken(ConfiguracaoLoja c) => Env("META_ACCESS_TOKEN") ?? Vazio(c.MetaAccessToken);
+    private string? Ga4Secret(ConfiguracaoLoja c) => Env("GA4_API_SECRET") ?? Vazio(c.Ga4ApiSecret);
+    private string? CodigoTeste(ConfiguracaoLoja c) => Env("META_TEST_EVENT_CODE") ?? Vazio(c.MetaTestEventCode);
+    private string MetaPixel(ConfiguracaoLoja c) => Env("META_PIXEL_ID") ?? Vazio(c.MetaPixelId) ?? "450790783403853";
+    private string Ga4Measurement(ConfiguracaoLoja c) => Env("GA4_MEASUREMENT_ID") ?? Vazio(c.Ga4MeasurementId) ?? "G-8CSWJ5JRJE";
+    // Envio ligado para um canal quando há credencial: via env (modo do consultor) ou
+    // via admin com o interruptor marcado.
+    private bool MetaLigado(ConfiguracaoLoja c) => !string.IsNullOrWhiteSpace(MetaToken(c))
+        && (Env("META_ACCESS_TOKEN") != null || c.RastreamentoServidorAtivo);
+    private bool Ga4Ligado(ConfiguracaoLoja c) => !string.IsNullOrWhiteSpace(Ga4Secret(c))
+        && (Env("GA4_API_SECRET") != null || c.RastreamentoServidorAtivo);
+    private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     /// <summary>
     /// Tenta enviar a compra ao Meta e ao GA4 (cada canal só uma vez, marcado por
@@ -45,21 +67,22 @@ public class ConversaoServerService
             if (pedido.MetaCapiEnviadoEm != null && pedido.Ga4MpEnviadoEm != null) return;
             if (pedido.EnvioServerTentativas >= MaxTentativas) return;
 
-            var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync();
-            if (cfg == null || !cfg.RastreamentoServidorAtivo) return;
-            if (!cfg.MetaConfigurado && !cfg.Ga4Configurado) return;
+            var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
+            var metaLigado = MetaLigado(cfg);
+            var ga4Ligado = Ga4Ligado(cfg);
+            if (!metaLigado && !ga4Ligado) return;
 
             pedido.EnvioServerTentativas++;
 
             var (slug, nome) = await ResolverCursoAsync(pedido);
             var valor = ValorPago(pedido);
 
-            if (pedido.MetaCapiEnviadoEm == null && cfg.MetaConfigurado)
+            if (pedido.MetaCapiEnviadoEm == null && metaLigado)
             {
-                var (ok, _) = await EnviarMetaAsync(cfg, pedido, slug, nome, valor, cfg.MetaTestEventCode);
+                var (ok, _) = await EnviarMetaAsync(cfg, pedido, slug, nome, valor, CodigoTeste(cfg));
                 if (ok) pedido.MetaCapiEnviadoEm = DateTime.Now;
             }
-            if (pedido.Ga4MpEnviadoEm == null && cfg.Ga4Configurado)
+            if (pedido.Ga4MpEnviadoEm == null && ga4Ligado)
             {
                 var (ok, _) = await EnviarGa4Async(cfg, pedido, slug, nome, valor, debug: false);
                 if (ok) pedido.Ga4MpEnviadoEm = DateTime.Now;
@@ -80,8 +103,7 @@ public class ConversaoServerService
     /// </summary>
     public async Task<(string meta, string ga4)> TestarAsync()
     {
-        var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync();
-        if (cfg == null) return ("Configuração da loja não encontrada.", "Configuração da loja não encontrada.");
+        var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
 
         var pedido = await _db.Pedidos.Include(p => p.Itens)
             .Where(p => p.Status == StatusPedido.Pago)
@@ -104,23 +126,34 @@ public class ConversaoServerService
         var valor = ValorPago(pedido);
 
         string meta;
-        if (cfg.MetaConfigurado)
+        if (!string.IsNullOrWhiteSpace(MetaToken(cfg)))
         {
-            var code = string.IsNullOrWhiteSpace(cfg.MetaTestEventCode) ? "TEST80912" : cfg.MetaTestEventCode;
+            // No teste, sempre manda test_event_code (do env, do admin, ou TEST80912).
+            var code = CodigoTeste(cfg) ?? "TEST80912";
             var (ok, raw) = await EnviarMetaAsync(cfg, pedido, slug, nome, valor, code);
             meta = $"[{(ok ? "OK" : "FALHOU")}] {raw}";
         }
-        else meta = "Meta não configurado (preencha Pixel + Token e marque \"Enviar compras pelo servidor\").";
+        else meta = "Meta não configurado (defina META_ACCESS_TOKEN no Azure, ou o token no admin).";
 
         string ga4;
-        if (cfg.Ga4Configurado)
+        if (!string.IsNullOrWhiteSpace(Ga4Secret(cfg)))
         {
             var (ok, raw) = await EnviarGa4Async(cfg, pedido, slug, nome, valor, debug: true);
             ga4 = $"[{(ok ? "OK" : "FALHOU")}] {raw}";
         }
-        else ga4 = "GA4 não configurado (preencha Measurement ID + API Secret e marque \"Enviar compras pelo servidor\").";
+        else ga4 = "GA4 não configurado (defina GA4_API_SECRET no Azure, ou a chave no admin).";
 
         return (meta, ga4);
+    }
+
+    /// <summary>
+    /// Código de teste efetivo (env var tem precedência). O endpoint de diagnóstico
+    /// só funciona quando há esse código — ou seja, só durante a fase de teste.
+    /// </summary>
+    public async Task<string?> CodigoTesteAtualAsync()
+    {
+        var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
+        return CodigoTeste(cfg);
     }
 
     // ── Meta Conversions API ────────────────────────────────────────────────
@@ -165,8 +198,8 @@ public class ConversaoServerService
         var payload = new Dictionary<string, object?> { ["data"] = new[] { evento } };
         if (!string.IsNullOrWhiteSpace(testEventCode)) payload["test_event_code"] = testEventCode;
 
-        var url = $"https://graph.facebook.com/{GraphVersao}/{cfg.MetaPixelId}/events" +
-                  $"?access_token={Uri.EscapeDataString(cfg.MetaAccessToken!)}";
+        var url = $"https://graph.facebook.com/{GraphVersao}/{MetaPixel(cfg)}/events" +
+                  $"?access_token={Uri.EscapeDataString(MetaToken(cfg)!)}";
         var (sucesso, corpo) = await PostJsonAsync(url, payload);
 
         // Sucesso real = HTTP 2xx E events_received >= 1.
@@ -212,8 +245,8 @@ public class ConversaoServerService
 
         var caminho = debug ? "debug/mp/collect" : "mp/collect";
         var url = $"https://www.google-analytics.com/{caminho}" +
-                  $"?measurement_id={Uri.EscapeDataString(cfg.Ga4MeasurementId!)}" +
-                  $"&api_secret={Uri.EscapeDataString(cfg.Ga4ApiSecret!)}";
+                  $"?measurement_id={Uri.EscapeDataString(Ga4Measurement(cfg))}" +
+                  $"&api_secret={Uri.EscapeDataString(Ga4Secret(cfg)!)}";
         var (sucesso, corpo) = await PostJsonAsync(url, payload);
         // No endpoint normal, sucesso = 2xx (204 sem corpo). No debug, 2xx com validationMessages vazio.
         if (!sucesso) _logger.LogWarning("[TDS] GA4 MP pedido {Id}: {Resp}", pedido.Id, corpo);

@@ -29,6 +29,12 @@
     const int ParcelasMax = 10;
     string Parcela(decimal valor) => Moeda(valor / ParcelasMax);
 
+    // Mensalidade do TDS Pass (Preco/10), vinda do banco — mesma base do hot site /curso/tds-pass.
+    // Fallback para "R$ 189" caso não haja plano ativo cadastrado.
+    var mensalPass = Model.PlanoPass is null
+        ? "R$ 189"
+        : (Model.PlanoPass.Preco / ParcelasMax).ToString("C0", new CultureInfo("pt-BR"));
+
     // Hot site do curso: leva direto para /curso/{slug} quando a pasta existe
     // (página completa + indexável no Google). Sem hot site, cai no modal.
     bool TemHotsite(string? slug) => !string.IsNullOrWhiteSpace(slug)
@@ -418,7 +424,7 @@
 													<span><i class="bi bi-infinity"></i>Tudo incluído</span>
 												</div>
 												<div class="tdsc-price">
-													<div><span class="tdsc-val">R$ 189</span> <span class="tdsc-x">/mês</span></div>
+													<div><span class="tdsc-val">@mensalPass</span> <span class="tdsc-x">/mês</span></div>
 													<span class="tdsc-avista">acesso a todos os cursos da TDS</span>
 												</div>
 												<div class="tdsc-actions">
@@ -507,7 +513,7 @@
 												<div style="color:#9fb0c0; font-size:.88rem;">Inclui os premium e os novos que entrarem · 12 meses de acesso</div>
 											</div>
 											<div style="display:flex; align-items:center; gap:14px; margin-left:auto;">
-												<div style="text-align:right; color:#fff; line-height:1;"><strong style="font-size:1.6rem;">R$ 189</strong><span style="font-size:.9rem; color:#9fb0c0;">/mês</span></div>
+												<div style="text-align:right; color:#fff; line-height:1;"><strong style="font-size:1.6rem;">@mensalPass</strong><span style="font-size:.9rem; color:#9fb0c0;">/mês</span></div>
 												<span style="background:#5eead4; color:#06231f; font-weight:800; padding:11px 20px; border-radius:999px; white-space:nowrap;">Assinar &rarr;</span>
 											</div>
 										</div>

@@ -42,7 +42,12 @@ public class HomeController : Controller
             .ThenBy(c => c.Nome)
             .ToListAsync();
 
-        return View(new HomeViewModel { CursosOnline = online, CursosPresenciais = presenciais });
+        // Plano de assinatura ativo (TDS Pass) — fonte do preço exibido na vitrine.
+        var plano = await _db.Planos.AsNoTracking()
+                        .FirstOrDefaultAsync(p => p.Slug == "tds-pass" && p.Ativo)
+                    ?? await _db.Planos.AsNoTracking().FirstOrDefaultAsync(p => p.Ativo);
+
+        return View(new HomeViewModel { CursosOnline = online, CursosPresenciais = presenciais, PlanoPass = plano });
     }
 
     [HttpPost]

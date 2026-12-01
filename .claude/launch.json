@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "tds-web",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/TdsTecnologia2027.Web/TdsTecnologia2027.Web.csproj", "--launch-profile", "http"],
+      "port": 5268
+    }
+  ]
+}

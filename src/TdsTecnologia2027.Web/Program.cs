@@ -27,6 +27,7 @@ builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CupomService>();
 // Loja / pagamento (InfinitePay) e liberação de acesso (compra e vouchers).
 builder.Services.AddHttpClient();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.InfinitePayService>();
+builder.Services.AddScoped<TdsTecnologia2027.Web.Services.ConversaoServerService>();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.MatriculaService>();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.AcessoService>();
 

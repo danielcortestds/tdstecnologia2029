@@ -20,18 +20,20 @@ public class LojaController : Controller
     private readonly InfinitePayService _infinite;
     private readonly MatriculaService _matricula;
     private readonly IEmailSender _email;
+    private readonly ConversaoServerService _conversao;
     private readonly ApplicationDbContext _db;
     private readonly ILogger<LojaController> _logger;
 
     public LojaController(
         CarrinhoService carrinho, CupomService cupom, InfinitePayService infinite, MatriculaService matricula,
-        IEmailSender email, ApplicationDbContext db, ILogger<LojaController> logger)
+        IEmailSender email, ConversaoServerService conversao, ApplicationDbContext db, ILogger<LojaController> logger)
     {
         _carrinho = carrinho;
         _cupom = cupom;
         _infinite = infinite;
         _matricula = matricula;
         _email = email;
+        _conversao = conversao;
         _db = db;
         _logger = logger;
     }
@@ -272,11 +274,12 @@ public class LojaController : Controller
                 new() { PlanoAssinaturaId = plano.Id, Descricao = $"{plano.Nome} — acesso anual a todos os cursos", Preco = precoFinal }
             }
         };
+        CapturarDadosRastreamento(pedido);
         _db.Pedidos.Add(pedido);
         await _db.SaveChangesAsync();
         pedido.OrderNsu = pedido.Id.ToString();
 
-        var redirectUrl = Url.Action(nameof(Retorno), "Loja", new { id = pedido.Id }, Request.Scheme)!;
+        var redirectUrl = Url.Action(nameof(Retorno), "Loja", new { id = pedido.Id, t = pedido.RetornoToken }, Request.Scheme)!;
         var webhookUrl = Url.Action(nameof(Webhook), "Loja", new { id = pedido.Id }, Request.Scheme)!;
 
         string? url;
@@ -431,6 +434,7 @@ public class LojaController : Controller
                     : i.Preco
             }).ToList()
         };
+        CapturarDadosRastreamento(pedido);
         _db.Pedidos.Add(pedido);
         await _db.SaveChangesAsync();
 
@@ -440,7 +444,7 @@ public class LojaController : Controller
         // /Loja/Retorno/{id} e /Loja/Webhook/{id}. A InfinitePay chama essas URLs com
         // o nosso Id intacto — ela gera o próprio order_nsu e um slug de fatura
         // diferente do slug do link, então esses não serviam para casar o pedido.
-        var redirectUrl = Url.Action(nameof(Retorno), "Loja", new { id = pedido.Id }, Request.Scheme)!;
+        var redirectUrl = Url.Action(nameof(Retorno), "Loja", new { id = pedido.Id, t = pedido.RetornoToken }, Request.Scheme)!;
         var webhookUrl = Url.Action(nameof(Webhook), "Loja", new { id = pedido.Id }, Request.Scheme)!;
 
         string? url;
@@ -472,7 +476,7 @@ public class LojaController : Controller
 
     // ── Retorno do cliente (redirect_url do InfinitePay) ───────────────────
     [HttpGet]
-    public async Task<IActionResult> Retorno(int? id, string? order_nsu, string? slug, string? transaction_nsu)
+    public async Task<IActionResult> Retorno(int? id, string? t, string? order_nsu, string? slug, string? transaction_nsu)
     {
         // Prioriza o Id que nós colocamos na URL; cai para order_nsu/slug por garantia.
         var pedido = (id.HasValue
@@ -486,6 +490,11 @@ public class LojaController : Controller
             return View();
         }
 
+        // Esta página só revela os dados do pedido (e-mail do comprador) para quem chega
+        // com o token imprevisível do redirect. Sem ele, mostra uma página neutra — assim
+        // ninguém varre Ids sequenciais na URL para ver e-mails de outros clientes.
+        var tokenOk = !string.IsNullOrEmpty(t) && t == pedido.RetornoToken;
+
         if (pedido.Status != StatusPedido.Pago)
         {
             // Fallback: confere direto na InfinitePay (caso o webhook ainda não tenha chegado).
@@ -496,6 +505,18 @@ public class LojaController : Controller
         }
 
         ViewBag.Estado = pedido.Status == StatusPedido.Pago ? "pago" : "processando";
+
+        if (!tokenOk)
+        {
+            // Visitante sem token válido: página neutra, sem e-mail e sem evento de compra.
+            ViewBag.SemToken = true;
+            return View(pedido);
+        }
+
+        // Retry oportunista do envio pelo servidor (se o webhook/tentativa anterior falhou).
+        if (pedido.Status == StatusPedido.Pago && (pedido.MetaCapiEnviadoEm == null || pedido.Ga4MpEnviadoEm == null))
+            await _conversao.TentarEnviarAsync(pedido);
+
         ViewBag.Email = pedido.EmailCliente;
         // Só expõe o evento "purchase" quando o pagamento está aprovado; a view
         // dispara 1x por pedido (dedup no sessionStorage), pois o estado
@@ -662,7 +683,8 @@ public class LojaController : Controller
         {
             @event = "purchase",
             transaction_id = pedido.OrderNsu,
-            value = pedido.ValorRecebido ?? pedido.Total,
+            // Valor realmente cobrado; nunca acima do total (defensivo contra o "1.8").
+            value = Math.Min(pedido.ValorRecebido ?? pedido.Total, pedido.Total),
             currency = "BRL",
             payment_type = MapearMetodoPagamento(pedido.MetodoPagamento),
             curso_slug = slug,
@@ -732,6 +754,49 @@ public class LojaController : Controller
         catch { return null; }
     }
 
+    /// <summary>
+    /// Captura, no momento do checkout, os dados que o Meta/GA4 precisam para casar a
+    /// compra com a visita (cookies _fbp/_fbc/_ga, IP, user agent, URL de origem).
+    /// Guardados no pedido para o envio pelo servidor quando o pagamento é aprovado.
+    /// </summary>
+    private void CapturarDadosRastreamento(Pedido pedido)
+    {
+        var req = HttpContext.Request;
+
+        pedido.Fbp = req.Cookies.TryGetValue("_fbp", out var fbp) ? Limitar(fbp, 120) : null;
+
+        // _fbc: usa o cookie; se não houver mas a URL tiver fbclid, monta fb.1.<ms>.<fbclid>.
+        if (req.Cookies.TryGetValue("_fbc", out var fbc) && !string.IsNullOrWhiteSpace(fbc))
+            pedido.Fbc = Limitar(fbc, 200);
+        else if (req.Query.TryGetValue("fbclid", out var fbclid) && !string.IsNullOrWhiteSpace(fbclid))
+            pedido.Fbc = Limitar($"fb.1.{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.{fbclid}", 200);
+
+        // _ga = "GA1.1.1234567890.1700000000" → client_id = "1234567890.1700000000".
+        if (req.Cookies.TryGetValue("_ga", out var ga) && !string.IsNullOrWhiteSpace(ga))
+        {
+            var partes = ga.Split('.');
+            if (partes.Length >= 4) pedido.GaClientId = $"{partes[^2]}.{partes[^1]}";
+        }
+
+        // IP real: atrás do proxy do Azure vem no X-Forwarded-For (1º da lista).
+        string? ip = null;
+        if (req.Headers.TryGetValue("X-Forwarded-For", out var xff) && xff.Count > 0)
+            ip = xff.ToString().Split(',')[0].Trim();
+        if (string.IsNullOrWhiteSpace(ip))
+            ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        pedido.ClienteIp = Limitar(ip, 60);
+
+        pedido.ClienteUserAgent = Limitar(req.Headers.UserAgent.ToString(), 400);
+        pedido.OrigemUrl = Limitar(req.Headers.Referer.ToString(), 400);
+    }
+
+    private static string? Limitar(string? valor, int max)
+    {
+        if (string.IsNullOrWhiteSpace(valor)) return null;
+        var v = valor.Trim();
+        return v.Length <= max ? v : v[..max];
+    }
+
     /// <summary>Marca o pedido como pago e libera o acesso (idempotente).</summary>
     private async Task ConfirmarPedidoAsync(Pedido pedido, string? transactionNsu, string? slug, string? metodo, long valorRecebidoCentavos = 0)
     {
@@ -744,6 +809,11 @@ public class LojaController : Controller
         pedido.MetodoPagamento = metodo;
         // Guarda o valor informado pela InfinitePay (no Pix, já com o desconto do Pix aplicado).
         if (valorRecebidoCentavos > 0) pedido.ValorRecebido = valorRecebidoCentavos / 100m;
+        // Diagnóstico: o recebido jamais deveria passar do total cobrado. Se passar,
+        // registra para investigar (foi a origem do "value 1.8" relatado pelo consultor).
+        if (pedido.ValorRecebido.HasValue && pedido.ValorRecebido.Value > pedido.Total)
+            _logger.LogWarning("[TDS] Pedido {Id}: ValorRecebido {Rec} maior que Total {Tot} (centavos informados: {Cent}).",
+                pedido.Id, pedido.ValorRecebido, pedido.Total, valorRecebidoCentavos);
 
         // Conta o uso do cupom de desconto só agora (pagamento aprovado), não no
         // checkout — assim um checkout abandonado não gasta usos. Idempotente: este
@@ -775,5 +845,10 @@ public class LojaController : Controller
         // Aviso de nova compra para a TDS (não falha a confirmação se o e-mail não sair).
         try { await _email.EnviarAvisoCompraAsync(pedido); }
         catch (Exception ex) { _logger.LogError(ex, "[TDS] Falha ao enviar aviso de compra do pedido {Id}.", pedido.Id); }
+
+        // Envia a compra pelo servidor (Meta CAPI + GA4 MP). Nunca trava a liberação
+        // do acesso — o serviço engole falhas e o retry é feito depois (Retorno GET).
+        try { await _conversao.TentarEnviarAsync(pedido); }
+        catch (Exception ex) { _logger.LogError(ex, "[TDS] Falha ao enviar conversão do pedido {Id}.", pedido.Id); }
     }
 }

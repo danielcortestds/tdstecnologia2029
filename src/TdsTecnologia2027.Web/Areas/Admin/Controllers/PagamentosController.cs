@@ -14,14 +14,16 @@ public class PagamentosController : Controller
     private readonly ApplicationDbContext _db;
     private readonly MatriculaService _matricula;
     private readonly InfinitePayService _infinite;
+    private readonly ConversaoServerService _conversao;
     private readonly ILogger<PagamentosController> _logger;
 
     public PagamentosController(ApplicationDbContext db, MatriculaService matricula,
-        InfinitePayService infinite, ILogger<PagamentosController> logger)
+        InfinitePayService infinite, ConversaoServerService conversao, ILogger<PagamentosController> logger)
     {
         _db = db;
         _matricula = matricula;
         _infinite = infinite;
+        _conversao = conversao;
         _logger = logger;
     }
 
@@ -29,6 +31,9 @@ public class PagamentosController : Controller
     public async Task<IActionResult> Index()
     {
         var cfg = await _db.ConfiguracoesLoja.FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
+        // Pré-preenche os IDs públicos (não são segredo) para facilitar o cadastro.
+        if (string.IsNullOrWhiteSpace(cfg.MetaPixelId)) cfg.MetaPixelId = "450790783403853";
+        if (string.IsNullOrWhiteSpace(cfg.Ga4MeasurementId)) cfg.Ga4MeasurementId = "G-8CSWJ5JRJE";
         ViewBag.Pedidos = await _db.Pedidos
             .Include(p => p.Itens)
             .OrderByDescending(p => p.CriadoEm)
@@ -54,8 +59,39 @@ public class PagamentosController : Controller
             cfg.ApiKey = model.ApiKey.Trim();
         cfg.Ativo = model.Ativo;
 
+        // ── Rastreamento pelo servidor (Meta CAPI + GA4 MP) ──
+        cfg.RastreamentoServidorAtivo = model.RastreamentoServidorAtivo;
+        cfg.MetaPixelId = model.MetaPixelId?.Trim();
+        cfg.Ga4MeasurementId = model.Ga4MeasurementId?.Trim();
+        cfg.MetaTestEventCode = model.MetaTestEventCode?.Trim();
+        // Segredos: só sobrescreve se o campo vier preenchido (não apaga sem querer).
+        if (!string.IsNullOrWhiteSpace(model.MetaAccessToken))
+            cfg.MetaAccessToken = model.MetaAccessToken.Trim();
+        if (!string.IsNullOrWhiteSpace(model.Ga4ApiSecret))
+            cfg.Ga4ApiSecret = model.Ga4ApiSecret.Trim();
+
         await _db.SaveChangesAsync();
         TempData["Sucesso"] = "Configurações da loja salvas com sucesso!";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // POST: Admin/Pagamentos/TestarRastreamento — envia um Purchase de teste ao Meta
+    // (com test_event_code) e ao GA4 (endpoint de depuração) e mostra as respostas.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> TestarRastreamento()
+    {
+        try
+        {
+            var (meta, ga4) = await _conversao.TestarAsync();
+            TempData["TesteMeta"] = meta;
+            TempData["TesteGa4"] = ga4;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "[TDS] Falha no teste de rastreamento.");
+            TempData["TesteMeta"] = "Erro ao testar: " + ex.Message;
+        }
         return RedirectToAction(nameof(Index));
     }
 
@@ -153,5 +189,9 @@ public class PagamentosController : Controller
             if (plano != null)
                 await _matricula.ProvisionarAssinaturaAsync(pedido.NomeCliente, pedido.EmailCliente, pedido.TelefoneCliente, plano, pedido.Id);
         }
+
+        // Rastreamento pelo servidor também nas confirmações pelo admin (não trava nada).
+        try { await _conversao.TentarEnviarAsync(pedido); }
+        catch (Exception ex) { _logger.LogError(ex, "[TDS] Falha ao enviar conversão (admin) do pedido {Id}.", pedido.Id); }
     }
 }

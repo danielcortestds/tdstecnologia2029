@@ -37,6 +37,42 @@
                     </div>
                 </div>
             </div>
+
+            <hr class="my-3" />
+            <h6 class="mb-1"><i class="bi bi-graph-up-arrow me-1"></i>Rastreamento pelo servidor (Meta + GA4)</h6>
+            <p class="text-muted small mb-3">Envia a compra aprovada direto do servidor, além do navegador — conta até quem fecha a aba depois de pagar.</p>
+            <div class="row g-3">
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <input asp-for="RastreamentoServidorAtivo" class="form-check-input" role="switch" />
+                        <label asp-for="RastreamentoServidorAtivo" class="form-check-label fw-semibold"></label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="MetaPixelId" class="form-label fw-semibold"></label>
+                    <input asp-for="MetaPixelId" class="form-control" />
+                </div>
+                <div class="col-md-5">
+                    <label asp-for="MetaAccessToken" class="form-label fw-semibold"></label>
+                    <input asp-for="MetaAccessToken" type="password" class="form-control" placeholder="@(string.IsNullOrEmpty(Model.MetaAccessToken) ? "cole o token da API de Conversões" : "•••••••• (deixe em branco para manter)")" />
+                    <div class="form-text">Meta → Gerenciador de Eventos → Pixel → API de Conversões → Gerar token.</div>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="MetaTestEventCode" class="form-label fw-semibold"></label>
+                    <input asp-for="MetaTestEventCode" class="form-control" placeholder="ex.: TEST80912" />
+                    <div class="form-text">Só para testar. Limpe em produção.</div>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Ga4MeasurementId" class="form-label fw-semibold"></label>
+                    <input asp-for="Ga4MeasurementId" class="form-control" />
+                </div>
+                <div class="col-md-5">
+                    <label asp-for="Ga4ApiSecret" class="form-label fw-semibold"></label>
+                    <input asp-for="Ga4ApiSecret" type="password" class="form-control" placeholder="@(string.IsNullOrEmpty(Model.Ga4ApiSecret) ? "cole a chave secreta do Measurement Protocol" : "•••••••• (deixe em branco para manter)")" />
+                    <div class="form-text">GA4 → Administrador → Fluxos de dados → Measurement Protocol.</div>
+                </div>
+            </div>
+
             <hr class="my-3" />
             <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Salvar configuração</button>
             @if (!Model.EstaConfigurado)
@@ -48,6 +84,34 @@
                 <span class="text-success ms-3"><i class="bi bi-check-circle me-1"></i>Pronto para receber pagamentos.</span>
             }
         </form>
+    </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h6 class="mb-1"><i class="bi bi-send-check me-1"></i>Testar rastreamento</h6>
+                <p class="text-muted small mb-0">Envia um Purchase de teste: ao Meta com o código de teste e ao GA4 no modo de validação (não conta em produção).</p>
+            </div>
+            <form asp-action="TestarRastreamento" method="post" class="d-inline">
+                <button type="submit" class="btn btn-outline-primary"><i class="bi bi-play-circle me-1"></i>Enviar teste</button>
+            </form>
+        </div>
+        @if (TempData["TesteMeta"] is string tMeta && !string.IsNullOrWhiteSpace(tMeta))
+        {
+            <div class="mt-3">
+                <div class="fw-semibold small">Meta (API de Conversões)</div>
+                <pre class="small bg-light p-2 rounded" style="white-space:pre-wrap; margin:0 0 10px;">@tMeta</pre>
+            </div>
+        }
+        @if (TempData["TesteGa4"] is string tGa4 && !string.IsNullOrWhiteSpace(tGa4))
+        {
+            <div class="mt-1">
+                <div class="fw-semibold small">GA4 (Measurement Protocol — /debug)</div>
+                <pre class="small bg-light p-2 rounded" style="white-space:pre-wrap; margin:0;">@tGa4</pre>
+            </div>
+        }
     </div>
 </div>
 

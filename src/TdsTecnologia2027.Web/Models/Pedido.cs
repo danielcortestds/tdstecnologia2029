@@ -77,6 +77,29 @@ public class Pedido
     public DateTime CriadoEm { get; set; } = DateTime.Now;
     public DateTime? PagoEm { get; set; }
 
+    /// <summary>
+    /// Token imprevisível para a página de retorno do cliente (/Loja/Retorno). Evita
+    /// que, trocando o Id sequencial na URL, alguém veja o e-mail de outro comprador.
+    /// </summary>
+    [StringLength(40)]
+    public string RetornoToken { get; set; } = Guid.NewGuid().ToString("N");
+
+    // ── Dados para o rastreamento pelo servidor (Meta CAPI / GA4 MP) ────────
+    // Capturados no checkout; usados ao confirmar o pagamento.
+    [StringLength(120)] public string? Fbp { get; set; }
+    [StringLength(200)] public string? Fbc { get; set; }
+    [StringLength(80)] public string? GaClientId { get; set; }
+    [StringLength(60)] public string? ClienteIp { get; set; }
+    [StringLength(400)] public string? ClienteUserAgent { get; set; }
+    [StringLength(400)] public string? OrigemUrl { get; set; }
+
+    /// <summary>Quando a compra foi enviada ao Meta (null = ainda não).</summary>
+    public DateTime? MetaCapiEnviadoEm { get; set; }
+    /// <summary>Quando a compra foi enviada ao GA4 (null = ainda não).</summary>
+    public DateTime? Ga4MpEnviadoEm { get; set; }
+    /// <summary>Tentativas de envio pelo servidor (limite de 3).</summary>
+    public int EnvioServerTentativas { get; set; }
+
     public ICollection<PedidoItem> Itens { get; set; } = new List<PedidoItem>();
 
     public long TotalCentavos => (long)decimal.Round(Total * 100m, 0);

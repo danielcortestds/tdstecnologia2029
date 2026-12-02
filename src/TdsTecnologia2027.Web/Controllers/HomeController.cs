@@ -11,12 +11,15 @@ public class HomeController : Controller
 {
     private readonly ApplicationDbContext _db;
     private readonly IEmailSender _emailSender;
+    private readonly AntiSpamService _antiSpam;
     private readonly ILogger<HomeController> _logger;
 
-    public HomeController(ApplicationDbContext db, IEmailSender emailSender, ILogger<HomeController> logger)
+    public HomeController(ApplicationDbContext db, IEmailSender emailSender,
+        AntiSpamService antiSpam, ILogger<HomeController> logger)
     {
         _db = db;
         _emailSender = emailSender;
+        _antiSpam = antiSpam;
         _logger = logger;
     }
 
@@ -47,7 +50,13 @@ public class HomeController : Controller
                         .FirstOrDefaultAsync(p => p.Slug == "tds-pass" && p.Ativo)
                     ?? await _db.Planos.AsNoTracking().FirstOrDefaultAsync(p => p.Ativo);
 
-        return View(new HomeViewModel { CursosOnline = online, CursosPresenciais = presenciais, PlanoPass = plano });
+        return View(new HomeViewModel
+        {
+            CursosOnline = online,
+            CursosPresenciais = presenciais,
+            PlanoPass = plano,
+            ContatoToken = _antiSpam.GerarTokenTempo()
+        });
     }
 
     [HttpPost]
@@ -62,7 +71,19 @@ public class HomeController : Controller
         // Honeypot anti-spam: se o campo invisível "Website" vier preenchido,
         // é um robô. Fingimos sucesso e descartamos a mensagem.
         if (!string.IsNullOrWhiteSpace(form.Website))
+        {
+            _logger.LogInformation("[TDS] Contato descartado (honeypot).");
             return ResultadoContato(true, msgSucesso);
+        }
+
+        // Camadas anti-spam (link, tempo, rajada de IP, conteúdo). Spam identificado
+        // é descartado em silêncio (fingimos sucesso), para não ensinar o robô.
+        var (ehSpam, motivo) = _antiSpam.Avaliar(form, IpDoCliente(), form.Ts);
+        if (ehSpam)
+        {
+            _logger.LogInformation("[TDS] Contato descartado (anti-spam: {Motivo}).", motivo);
+            return ResultadoContato(true, msgSucesso);
+        }
 
         if (!ModelState.IsValid)
             return ResultadoContato(false, msgInvalido);
@@ -84,6 +105,26 @@ public class HomeController : Controller
     /// devolve JSON no formato { alert, message } que o template espera. Para envios
     /// normais (sem JavaScript), faz redirect com mensagem em TempData.
     /// </summary>
+    /// <summary>
+    /// IP real do cliente. Atrás do proxy do Azure, o IP vem no cabeçalho
+    /// X-Forwarded-For (primeiro da lista); fallback para a conexão direta.
+    /// </summary>
+    private string IpDoCliente()
+    {
+        var xff = Request.Headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(xff))
+        {
+            var primeiro = xff.Split(',')[0].Trim();
+            // Azure às vezes acrescenta ":porta" ao IPv4 — remove.
+            var corte = primeiro.LastIndexOf(':');
+            if (corte > 0 && primeiro.IndexOf(':') == corte) // só 1 ":" = IPv4:porta
+                primeiro = primeiro[..corte];
+            if (!string.IsNullOrWhiteSpace(primeiro))
+                return primeiro;
+        }
+        return HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+    }
+
     private IActionResult ResultadoContato(bool sucesso, string mensagem)
     {
         var ehAjax = string.Equals(

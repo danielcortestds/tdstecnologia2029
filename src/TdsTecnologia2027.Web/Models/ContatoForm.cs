@@ -29,4 +29,10 @@ public class ContatoForm
     /// é um robô de spam e a mensagem é descartada silenciosamente.
     /// </summary>
     public string? Website { get; set; }
+
+    /// <summary>
+    /// Token de tempo assinado, gerado ao renderizar a página. Permite detectar
+    /// envios instantâneos (robôs). Campo oculto; o usuário não o vê nem preenche.
+    /// </summary>
+    public string? Ts { get; set; }
 }

@@ -1001,6 +1001,8 @@
 									<textarea class="form-control mb-2 short-textarea" name="Mensagem" rows="6" cols="30" placeholder="Mensagem ou curso de interesse" maxlength="2000" required></textarea>
 									@* Campo "armadilha" invisível contra robôs de spam — não preencha. *@
 									<input type="text" name="Website" value="" tabindex="-1" autocomplete="off" style="position:absolute; left:-9999px; top:-9999px;" aria-hidden="true">
+									@* Token de tempo anti-spam (detecta envio instantâneo por robô). *@
+									<input type="hidden" name="Ts" value="@Model.ContatoToken">
 									<button type="submit" class="button button-circle button-large w-100 fw-normal mt-2 ls-1 text-uppercase mx-0" value="submit">Enviar Mensagem</button>
 								</form>
 							</div>

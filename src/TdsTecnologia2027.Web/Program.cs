@@ -21,6 +21,8 @@ builder.Services.AddScoped<TdsTecnologia2027.Web.Services.IEmailSender,
 
 // Carrinho de compras (loja de cursos online) — guardado na sessão do visitante.
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache(); // usado pelo AntiSpamService (limite por IP)
+builder.Services.AddScoped<TdsTecnologia2027.Web.Services.AntiSpamService>();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CarrinhoService>();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CupomService>();
 

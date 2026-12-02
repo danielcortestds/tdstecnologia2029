@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using TdsTecnologia2027.Web.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,8 +22,9 @@ builder.Services.AddScoped<TdsTecnologia2027.Web.Services.IEmailSender,
 
 // Carrinho de compras (loja de cursos online) — guardado na sessão do visitante.
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddMemoryCache(); // usado pelo AntiSpamService (limite por IP)
+builder.Services.AddMemoryCache(); // usado pelo AntiSpamService (limite por IP) e PrecoHotsiteService
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.AntiSpamService>();
+builder.Services.AddScoped<TdsTecnologia2027.Web.Services.PrecoHotsiteService>();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CarrinhoService>();
 builder.Services.AddScoped<TdsTecnologia2027.Web.Services.CupomService>();
 
@@ -157,6 +159,73 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// ── Hotsites com preço dinâmico ───────────────────────────────────────────────
+// Antes do servidor de arquivos estáticos: para /curso/.../ (e /index.html),
+// lê o index.html, injeta os preços do banco (PrecoHotsiteService) e serve.
+// Qualquer falha cai no next() e o arquivo é servido estático (preço autoral).
+app.Use(async (context, next) =>
+{
+    var req = context.Request;
+    if (!HttpMethods.IsGet(req.Method) && !HttpMethods.IsHead(req.Method))
+    {
+        await next();
+        return;
+    }
+
+    var path = req.Path.Value ?? string.Empty;
+    var m = System.Text.RegularExpressions.Regex.Match(
+        path, @"^/curso/(?<rel>[A-Za-z0-9/_-]+?)/(?:index\.html)?$");
+    if (!m.Success || path.Contains("..", StringComparison.Ordinal))
+    {
+        await next();
+        return;
+    }
+
+    try
+    {
+        var webRoot = app.Environment.WebRootPath;
+        var fisico = System.IO.Path.GetFullPath(
+            System.IO.Path.Combine(webRoot, "curso", m.Groups["rel"].Value, "index.html"));
+        var baseCurso = System.IO.Path.GetFullPath(System.IO.Path.Combine(webRoot, "curso"));
+        if (!fisico.StartsWith(baseCurso, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fisico))
+        {
+            await next();
+            return;
+        }
+
+        // Conteúdo do arquivo em cache curto (recarrega a cada deploy, que reinicia o app).
+        var cache = context.RequestServices.GetRequiredService<IMemoryCache>();
+        var chaveHtml = "hotsitehtml:" + fisico;
+        if (!cache.TryGetValue(chaveHtml, out string? html) || html is null)
+        {
+            html = await System.IO.File.ReadAllTextAsync(fisico);
+            cache.Set(chaveHtml, html, TimeSpan.FromMinutes(5));
+        }
+
+        var slug = TdsTecnologia2027.Web.Services.PrecoHotsiteService.ExtrairSlug(html);
+        if (string.IsNullOrEmpty(slug))
+        {
+            await next(); // sem data-curso: deixa o estático servir inalterado
+            return;
+        }
+
+        var svc = context.RequestServices.GetRequiredService<TdsTecnologia2027.Web.Services.PrecoHotsiteService>();
+        var mapa = await svc.ObterMapaAsync();
+        mapa.TryGetValue(slug, out var preco);
+        var saida = svc.Injetar(html, slug, preco);
+
+        context.Response.ContentType = "text/html; charset=utf-8";
+        context.Response.Headers.CacheControl = "public, max-age=60";
+        await context.Response.WriteAsync(saida);
+    }
+    catch
+    {
+        if (!context.Response.HasStarted)
+            await next(); // qualquer erro: serve o arquivo estático (preço autoral)
+    }
+});
+
 app.UseDefaultFiles(); // serve index.html em pastas como /curso/{slug}/ (hotsites)
 app.UseStaticFiles();
 app.UseRouting();

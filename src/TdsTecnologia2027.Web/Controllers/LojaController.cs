@@ -328,7 +328,7 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-rastreamento-server-v1", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v2", ultimoPedido = ultimoId });
     }
 
     /// <summary>
@@ -349,6 +349,60 @@ public class LojaController : Controller
 
         var (meta, ga4) = await _conversao.TestarAsync();
         return Json(new { meta, ga4 });
+    }
+
+    /// <summary>
+    /// Diagnóstico de UM pedido: diz se o envio pelo servidor (Meta/GA4) já saiu,
+    /// quantas tentativas, valor/curso e se capturou fbp/fbc/_ga. NÃO expõe dados
+    /// pessoais (sem nome, e-mail, telefone). Casa por Id ou NSU; sem id → último
+    /// pedido pago. Só funciona enquanto houver código de teste configurado
+    /// (fase de teste) — em produção limpa o endpoint some (404).
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> DiagPedido(string? k, string? id)
+    {
+        var codigo = await _conversao.CodigoTesteAtualAsync();
+        if (string.IsNullOrWhiteSpace(codigo) || k != codigo)
+            return NotFound();
+
+        Pedido? pedido = null;
+        if (int.TryParse(id, out var pid))
+            pedido = await _db.Pedidos.Include(p => p.Itens).FirstOrDefaultAsync(p => p.Id == pid);
+        if (pedido == null && !string.IsNullOrWhiteSpace(id))
+        {
+            var alvo = NormalizarNsu(id);
+            if (alvo.Length > 0)
+            {
+                var recentes = await _db.Pedidos.Include(p => p.Itens)
+                    .OrderByDescending(p => p.Id).Take(300).ToListAsync();
+                pedido = recentes.FirstOrDefault(p => NormalizarNsu(p.OrderNsu) == alvo);
+            }
+        }
+        pedido ??= await _db.Pedidos.Include(p => p.Itens)
+            .Where(p => p.Status == StatusPedido.Pago)
+            .OrderByDescending(p => p.Id).FirstOrDefaultAsync();
+        if (pedido == null)
+            return Json(new { ok = false, mensagem = "Nenhum pedido encontrado." });
+
+        return Json(new
+        {
+            ok = true,
+            pedido = pedido.Id,
+            status = pedido.Status.ToString(),
+            pago = pedido.Status == StatusPedido.Pago,
+            pagoEm = pedido.PagoEm,
+            total = pedido.Total,
+            valorRecebido = pedido.ValorRecebido,
+            metodo = pedido.MetodoPagamento,
+            metaEnviadoEm = pedido.MetaCapiEnviadoEm,
+            ga4EnviadoEm = pedido.Ga4MpEnviadoEm,
+            tentativas = pedido.EnvioServerTentativas,
+            temFbp = !string.IsNullOrWhiteSpace(pedido.Fbp),
+            temFbc = !string.IsNullOrWhiteSpace(pedido.Fbc),
+            temGaClientId = !string.IsNullOrWhiteSpace(pedido.GaClientId),
+            itens = pedido.Itens.Count
+        });
     }
 
     private async Task<IActionResult> EstadoJson(bool ok, string? mensagem)

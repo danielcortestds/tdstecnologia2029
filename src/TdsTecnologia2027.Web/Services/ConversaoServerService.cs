@@ -79,7 +79,10 @@ public class ConversaoServerService
 
             if (pedido.MetaCapiEnviadoEm == null && metaLigado)
             {
-                var (ok, _) = await EnviarMetaAsync(cfg, pedido, slug, nome, valor, CodigoTeste(cfg));
+                // Envio de PRODUÇÃO nunca anexa test_event_code: a compra real conta
+                // como conversão de produção no Meta. O test code só existe no teste
+                // sintético (TestarAsync / DiagRastreamento), nunca numa compra real.
+                var (ok, _) = await EnviarMetaAsync(cfg, pedido, slug, nome, valor, testEventCode: null);
                 if (ok) pedido.MetaCapiEnviadoEm = DateTime.Now;
             }
             if (pedido.Ga4MpEnviadoEm == null && ga4Ligado)
@@ -147,13 +150,38 @@ public class ConversaoServerService
     }
 
     /// <summary>
-    /// Código de teste efetivo (env var tem precedência). O endpoint de diagnóstico
-    /// só funciona quando há esse código — ou seja, só durante a fase de teste.
+    /// Chave de acesso dos endpoints de diagnóstico, INDEPENDENTE do envio ao Meta.
+    /// Vem de DIAG_RASTREAMENTO_KEY (Azure); durante a transição ainda aceita o
+    /// META_TEST_EVENT_CODE como fallback. Assim dá para apagar o test code — deixando
+    /// o envio de produção limpo — sem perder o diagnóstico, bastando ter a chave própria.
     /// </summary>
-    public async Task<string?> CodigoTesteAtualAsync()
+    public async Task<string?> ChaveDiagAsync()
     {
         var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
-        return CodigoTeste(cfg);
+        return ChaveDiag(cfg);
+    }
+
+    private string? ChaveDiag(ConfiguracaoLoja c) => Env("DIAG_RASTREAMENTO_KEY") ?? Env("META_TEST_EVENT_CODE");
+
+    /// <summary>
+    /// Estado da configuração do rastreamento pelo servidor, para confirmar "produção
+    /// limpa" antes de uma compra real. Não expõe segredos — só IDs públicos e flags.
+    /// </summary>
+    public async Task<object> StatusAsync()
+    {
+        var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
+        return new
+        {
+            metaLigado = MetaLigado(cfg),
+            ga4Ligado = Ga4Ligado(cfg),
+            // Garantia de código: o envio de PRODUÇÃO nunca anexa test_event_code.
+            envioProducaoSemTestCode = true,
+            // Informativo (só afeta o teste sintético, nunca a compra real):
+            metaTestEventCodePresente = Env("META_TEST_EVENT_CODE") != null,
+            chaveDiagConfigurada = !string.IsNullOrWhiteSpace(ChaveDiag(cfg)),
+            pixel = MetaPixel(cfg),
+            measurement = Ga4Measurement(cfg)
+        };
     }
 
     // ── Meta Conversions API ────────────────────────────────────────────────

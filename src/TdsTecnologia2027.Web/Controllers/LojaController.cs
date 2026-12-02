@@ -328,7 +328,7 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-rastreamento-server-v2", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v3", ultimoPedido = ultimoId });
     }
 
     /// <summary>
@@ -343,12 +343,27 @@ public class LojaController : Controller
     [AllowAnonymous]
     public async Task<IActionResult> DiagRastreamento(string? k)
     {
-        var codigo = await _conversao.CodigoTesteAtualAsync();
-        if (string.IsNullOrWhiteSpace(codigo) || k != codigo)
+        var chave = await _conversao.ChaveDiagAsync();
+        if (string.IsNullOrWhiteSpace(chave) || k != chave)
             return NotFound();
 
         var (meta, ga4) = await _conversao.TestarAsync();
         return Json(new { meta, ga4 });
+    }
+
+    /// <summary>
+    /// Estado da configuração do rastreamento pelo servidor — para confirmar que a
+    /// produção está limpa (envio sem test_event_code) antes de uma compra real.
+    /// Guardado pela chave de diagnóstico; não expõe segredos.
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> DiagStatus(string? k)
+    {
+        var chave = await _conversao.ChaveDiagAsync();
+        if (string.IsNullOrWhiteSpace(chave) || k != chave)
+            return NotFound();
+        return Json(await _conversao.StatusAsync());
     }
 
     /// <summary>
@@ -362,8 +377,8 @@ public class LojaController : Controller
     [AllowAnonymous]
     public async Task<IActionResult> DiagPedido(string? k, string? id)
     {
-        var codigo = await _conversao.CodigoTesteAtualAsync();
-        if (string.IsNullOrWhiteSpace(codigo) || k != codigo)
+        var chave = await _conversao.ChaveDiagAsync();
+        if (string.IsNullOrWhiteSpace(chave) || k != chave)
             return NotFound();
 
         Pedido? pedido = null;

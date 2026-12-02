@@ -793,6 +793,10 @@ namespace TdsTecnologia2027.Web.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("GaSessionId")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("InvoiceSlug")
                         .HasMaxLength(80)
                         .HasColumnType("TEXT");

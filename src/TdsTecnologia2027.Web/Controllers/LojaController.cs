@@ -328,7 +328,7 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-rastreamento-server-v3", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v4", ultimoPedido = ultimoId });
     }
 
     /// <summary>
@@ -416,6 +416,7 @@ public class LojaController : Controller
             temFbp = !string.IsNullOrWhiteSpace(pedido.Fbp),
             temFbc = !string.IsNullOrWhiteSpace(pedido.Fbc),
             temGaClientId = !string.IsNullOrWhiteSpace(pedido.GaClientId),
+            temGaSessionId = !string.IsNullOrWhiteSpace(pedido.GaSessionId),
             itens = pedido.Itens.Count
         });
     }
@@ -865,6 +866,23 @@ public class LojaController : Controller
         {
             var partes = ga.Split('.');
             if (partes.Length >= 4) pedido.GaClientId = $"{partes[^2]}.{partes[^1]}";
+        }
+
+        // _ga_8CSWJ5JRJE = cookie de SESSÃO do GA4. session_id é o 1º campo de dados:
+        //   formato antigo  "GS1.1.<session_id>.<...>"      → partes[2] já é o id
+        //   formato atual    "GS2.1.s<session_id>$o1$g1$..." → tira o "s" e corta no "$"
+        if (req.Cookies.TryGetValue("_ga_8CSWJ5JRJE", out var gaSes) && !string.IsNullOrWhiteSpace(gaSes))
+        {
+            var partes = gaSes.Split('.');
+            if (partes.Length >= 3)
+            {
+                var token = partes[2];
+                if (token.StartsWith('s') || token.StartsWith('S')) token = token[1..];
+                var cifrao = token.IndexOf('$');
+                if (cifrao >= 0) token = token[..cifrao];
+                token = new string(token.TakeWhile(char.IsDigit).ToArray());
+                if (token.Length > 0) pedido.GaSessionId = token;
+            }
         }
 
         // IP real: atrás do proxy do Azure vem no X-Forwarded-For (1º da lista).

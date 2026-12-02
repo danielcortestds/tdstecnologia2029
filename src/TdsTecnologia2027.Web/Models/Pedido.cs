@@ -89,6 +89,11 @@ public class Pedido
     [StringLength(120)] public string? Fbp { get; set; }
     [StringLength(200)] public string? Fbc { get; set; }
     [StringLength(80)] public string? GaClientId { get; set; }
+    /// <summary>
+    /// ID da sessão GA4 (do cookie _ga_8CSWJ5JRJE). Enviado como session_id no MP
+    /// para a compra ser atribuída à mesma sessão/origem de campanha do navegador.
+    /// </summary>
+    [StringLength(40)] public string? GaSessionId { get; set; }
     [StringLength(60)] public string? ClienteIp { get; set; }
     [StringLength(400)] public string? ClienteUserAgent { get; set; }
     [StringLength(400)] public string? OrigemUrl { get; set; }

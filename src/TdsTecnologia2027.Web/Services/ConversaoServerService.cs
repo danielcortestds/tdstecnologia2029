@@ -241,6 +241,30 @@ public class ConversaoServerService
         string slug, string nome, decimal valor, bool debug)
     {
         var clientId = string.IsNullOrWhiteSpace(pedido.GaClientId) ? ClientIdAleatorio() : pedido.GaClientId!;
+        var parametros = new Dictionary<string, object?>
+        {
+            ["transaction_id"] = pedido.Id.ToString(),
+            ["value"] = valor,
+            ["currency"] = "BRL",
+            ["payment_type"] = MapearMetodo(pedido.MetodoPagamento),
+            ["curso"] = slug,
+            // engagement_time_msec + session_id: necessários para o GA4 atribuir a compra
+            // à mesma sessão/origem de campanha do navegador (Measurement Protocol).
+            ["engagement_time_msec"] = 1,
+            ["items"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["item_id"] = slug,
+                    ["item_name"] = nome,
+                    ["price"] = valor,
+                    ["quantity"] = 1
+                }
+            }
+        };
+        // session_id capturado do cookie _ga_8CSWJ5JRJE no checkout (só quando houver).
+        if (!string.IsNullOrWhiteSpace(pedido.GaSessionId)) parametros["session_id"] = pedido.GaSessionId;
+
         var payload = new Dictionary<string, object?>
         {
             ["client_id"] = clientId,
@@ -249,24 +273,7 @@ public class ConversaoServerService
                 new Dictionary<string, object?>
                 {
                     ["name"] = "purchase",
-                    ["params"] = new Dictionary<string, object?>
-                    {
-                        ["transaction_id"] = pedido.Id.ToString(),
-                        ["value"] = valor,
-                        ["currency"] = "BRL",
-                        ["payment_type"] = MapearMetodo(pedido.MetodoPagamento),
-                        ["curso"] = slug,
-                        ["items"] = new[]
-                        {
-                            new Dictionary<string, object?>
-                            {
-                                ["item_id"] = slug,
-                                ["item_name"] = nome,
-                                ["price"] = valor,
-                                ["quantity"] = 1
-                            }
-                        }
-                    }
+                    ["params"] = parametros
                 }
             }
         };

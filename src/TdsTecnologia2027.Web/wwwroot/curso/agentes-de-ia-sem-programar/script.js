@@ -69,20 +69,14 @@ fetch(`/api/hotsite/${encodeURIComponent(SLUG)}`, { headers: { Accept: 'applicat
   .then(d => { if (d) aplicarDados(d); })
   .catch(() => { /* mantém o conteúdo do HTML */ });
 
-// ===== Vídeo promocional: aparece sozinho quando o arquivo for publicado =====
+// ===== Vídeo promocional (Vimeo, pasta Hotsites) com legenda em português =====
 (() => {
-  const base = `/promo/${SLUG}`;
-  fetch(`${base}.mp4`, { method: 'HEAD' })
-    .then(r => {
-      const tipo = r.headers.get('content-type') || '';
-      if (!r.ok || !tipo.startsWith('video')) return;
-      const box = document.querySelector('#video-embed');
-      box.innerHTML = `<video muted loop autoplay playsinline preload="metadata" controls>
-        <source src="${base}.mp4" type="video/mp4">
-        <track kind="captions" srclang="pt-BR" label="Português" src="${base}.vtt" default>
-      </video>`;
-    })
-    .catch(() => { /* mantém o aviso "Vídeo em breve" */ });
+  const id = (window.TDS_CONFIG || {}).videoVimeo;
+  if (!id) return;
+  const box = document.querySelector('#video-embed');
+  if (!box) return;
+  const src = `https://player.vimeo.com/video/${id}?autoplay=1&muted=1&loop=1&autopause=0&texttrack=pt&title=0&byline=0&portrait=0&dnt=1`;
+  box.innerHTML = `<iframe src="${src}" title="Vídeo de apresentação do curso" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>`;
 })();
 
 // ===== Demonstração: no manual x com o agente =====

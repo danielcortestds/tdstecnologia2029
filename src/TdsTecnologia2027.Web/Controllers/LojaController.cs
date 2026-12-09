@@ -328,7 +328,7 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-rastreamento-server-v6", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v7", ultimoPedido = ultimoId });
     }
 
     /// <summary>
@@ -889,11 +889,17 @@ public class LojaController : Controller
 
         pedido.Fbp = req.Cookies.TryGetValue("_fbp", out var fbp) ? Limitar(fbp, 120) : null;
 
-        // _fbc: usa o cookie; se não houver mas a URL tiver fbclid, monta fb.1.<ms>.<fbclid>.
+        // _fbc, em ordem de preferência:
+        //  1) cookie _fbc (o que o Pixel gravou — casa com o evento do navegador);
+        //  2) fbclid na URL do checkout (raro, mas se vier, monta na hora);
+        //  3) tds_fbc de primeiro toque (fbclid da página de entrada, 90d) — cobre o
+        //     caso comum em que o Pixel não gravou o _fbc e o fbclid não chega aqui.
         if (req.Cookies.TryGetValue("_fbc", out var fbc) && !string.IsNullOrWhiteSpace(fbc))
             pedido.Fbc = Limitar(fbc, 200);
         else if (req.Query.TryGetValue("fbclid", out var fbclid) && !string.IsNullOrWhiteSpace(fbclid))
             pedido.Fbc = Limitar($"fb.1.{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.{fbclid}", 200);
+        else if (req.Cookies.TryGetValue("tds_fbc", out var fbcFt) && !string.IsNullOrWhiteSpace(fbcFt))
+            pedido.Fbc = Limitar(fbcFt, 200);
 
         // _ga = "GA1.1.1234567890.1700000000" → client_id = "1234567890.1700000000".
         if (req.Cookies.TryGetValue("_ga", out var ga) && !string.IsNullOrWhiteSpace(ga))

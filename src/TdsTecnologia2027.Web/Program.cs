@@ -160,32 +160,57 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// ── UTM de primeiro toque (30 dias) ───────────────────────────────────────────
-// Grava os utm_* da 1ª página de entrada num cookie first-party (só quando ainda
-// não existe — first-touch), para o checkout salvar no pedido e o envio ao
-// dashboard de vendas levar a origem da campanha. Cobre hotsites estáticos e
-// páginas dinâmicas. HttpOnly: só o servidor lê (o GTM continua lendo a URL).
+// ── Atribuição de primeiro toque (UTM 30d + fbclid/fbc 90d) ───────────────────
+// Grava, na 1ª página de entrada (só quando ainda não existe — first-touch), em
+// cookies first-party HttpOnly (só o servidor lê; o GTM continua lendo a URL):
+//  • tds_utm: os utm_* da origem da campanha, p/ o dashboard de vendas.
+//  • tds_fbc: o fbc do Meta (fb.1.<ms da entrada>.<fbclid>). Como o fbclid fica na
+//    página de ENTRADA e não chega ao checkout, sem isso o fbc ia vazio em quase
+//    toda compra; agora o envio pelo servidor (CAPI) casa a venda com o anúncio.
+// Cobre hotsites estáticos e páginas dinâmicas.
 app.Use(async (context, next) =>
 {
     var req = context.Request;
-    if (HttpMethods.IsGet(req.Method) && !req.Cookies.ContainsKey("tds_utm"))
+    if (HttpMethods.IsGet(req.Method))
     {
-        var utm = new Dictionary<string, string>();
-        foreach (var chave in new[] { "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term" })
-            if (req.Query.TryGetValue(chave, out var v) && !string.IsNullOrWhiteSpace(v))
-                utm[chave] = v.ToString();
-        if (utm.Count > 0)
+        if (!req.Cookies.ContainsKey("tds_utm"))
         {
-            var json = System.Text.Json.JsonSerializer.Serialize(utm);
-            if (json.Length <= 1500)
-                context.Response.Cookies.Append("tds_utm", json, new CookieOptions
+            var utm = new Dictionary<string, string>();
+            foreach (var chave in new[] { "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term" })
+                if (req.Query.TryGetValue(chave, out var v) && !string.IsNullOrWhiteSpace(v))
+                    utm[chave] = v.ToString();
+            if (utm.Count > 0)
+            {
+                var json = System.Text.Json.JsonSerializer.Serialize(utm);
+                if (json.Length <= 1500)
+                    context.Response.Cookies.Append("tds_utm", json, new CookieOptions
+                    {
+                        HttpOnly = true,
+                        IsEssential = true,
+                        Secure = true,
+                        SameSite = SameSiteMode.Lax,
+                        MaxAge = TimeSpan.FromDays(30)
+                    });
+            }
+        }
+
+        if (!req.Cookies.ContainsKey("tds_fbc")
+            && req.Query.TryGetValue("fbclid", out var fbclid)
+            && !string.IsNullOrWhiteSpace(fbclid))
+        {
+            var id = fbclid.ToString();
+            if (id.Length <= 400)
+            {
+                var fbc = $"fb.1.{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.{id}";
+                context.Response.Cookies.Append("tds_fbc", fbc, new CookieOptions
                 {
                     HttpOnly = true,
                     IsEssential = true,
                     Secure = true,
                     SameSite = SameSiteMode.Lax,
-                    MaxAge = TimeSpan.FromDays(30)
+                    MaxAge = TimeSpan.FromDays(90)
                 });
+            }
         }
     }
     await next();

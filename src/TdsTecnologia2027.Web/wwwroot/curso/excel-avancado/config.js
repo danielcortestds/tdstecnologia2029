@@ -4,5 +4,5 @@ window.TDS_CONFIG = {
   slug: "excel-avancado",
   checkoutUrl: "/comprar/excel-avancado",
   // ID do vídeo promocional no Vimeo (pasta Hotsites). Deixe vazio para mostrar "Vídeo em breve".
-  videoVimeo: ""
+  videoVimeo: "1254047453"
 };

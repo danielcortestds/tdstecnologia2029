@@ -328,7 +328,7 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-rastreamento-server-v5", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v6", ultimoPedido = ultimoId });
     }
 
     /// <summary>

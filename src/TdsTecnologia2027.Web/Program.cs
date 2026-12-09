@@ -160,6 +160,37 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// ── UTM de primeiro toque (30 dias) ───────────────────────────────────────────
+// Grava os utm_* da 1ª página de entrada num cookie first-party (só quando ainda
+// não existe — first-touch), para o checkout salvar no pedido e o envio ao
+// dashboard de vendas levar a origem da campanha. Cobre hotsites estáticos e
+// páginas dinâmicas. HttpOnly: só o servidor lê (o GTM continua lendo a URL).
+app.Use(async (context, next) =>
+{
+    var req = context.Request;
+    if (HttpMethods.IsGet(req.Method) && !req.Cookies.ContainsKey("tds_utm"))
+    {
+        var utm = new Dictionary<string, string>();
+        foreach (var chave in new[] { "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term" })
+            if (req.Query.TryGetValue(chave, out var v) && !string.IsNullOrWhiteSpace(v))
+                utm[chave] = v.ToString();
+        if (utm.Count > 0)
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(utm);
+            if (json.Length <= 1500)
+                context.Response.Cookies.Append("tds_utm", json, new CookieOptions
+                {
+                    HttpOnly = true,
+                    IsEssential = true,
+                    Secure = true,
+                    SameSite = SameSiteMode.Lax,
+                    MaxAge = TimeSpan.FromDays(30)
+                });
+        }
+    }
+    await next();
+});
+
 // ── Hotsites com preço dinâmico ───────────────────────────────────────────────
 // Antes do servidor de arquivos estáticos: para /curso/.../ (e /index.html),
 // lê o index.html, injeta os preços do banco (PrecoHotsiteService) e serve.

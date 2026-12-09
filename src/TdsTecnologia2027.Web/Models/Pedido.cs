@@ -98,10 +98,21 @@ public class Pedido
     [StringLength(400)] public string? ClienteUserAgent { get; set; }
     [StringLength(400)] public string? OrigemUrl { get; set; }
 
+    // ── UTM de primeiro toque (campanha de origem) ─────────────────────────
+    // Gravados no checkout a partir do cookie tds_utm (1ª página de entrada) ou,
+    // na falta dele, da query atual. Enviados ao dashboard de vendas (planilha).
+    [StringLength(100)] public string? UtmSource { get; set; }
+    [StringLength(100)] public string? UtmMedium { get; set; }
+    [StringLength(150)] public string? UtmCampaign { get; set; }
+    [StringLength(150)] public string? UtmContent { get; set; }
+    [StringLength(150)] public string? UtmTerm { get; set; }
+
     /// <summary>Quando a compra foi enviada ao Meta (null = ainda não).</summary>
     public DateTime? MetaCapiEnviadoEm { get; set; }
     /// <summary>Quando a compra foi enviada ao GA4 (null = ainda não).</summary>
     public DateTime? Ga4MpEnviadoEm { get; set; }
+    /// <summary>Quando a venda foi registrada na planilha Google (null = ainda não).</summary>
+    public DateTime? PlanilhaVendaEnviadoEm { get; set; }
     /// <summary>Tentativas de envio pelo servidor (limite de 3).</summary>
     public int EnvioServerTentativas { get; set; }
 

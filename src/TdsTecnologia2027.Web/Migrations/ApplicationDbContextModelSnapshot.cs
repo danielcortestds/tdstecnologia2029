@@ -825,6 +825,9 @@ namespace TdsTecnologia2027.Web.Migrations
                     b.Property<DateTime?>("PagoEm")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PlanilhaVendaEnviadoEm")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RetornoToken")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -843,6 +846,26 @@ namespace TdsTecnologia2027.Web.Migrations
 
                     b.Property<string>("TransactionNsu")
                         .HasMaxLength(80)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UtmCampaign")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UtmContent")
+                        .HasMaxLength(150)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UtmMedium")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UtmSource")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UtmTerm")
+                        .HasMaxLength(150)
                         .HasColumnType("TEXT");
 
                     b.Property<decimal?>("ValorRecebido")

@@ -19,6 +19,10 @@ public class ConversaoServerService
 {
     private const int MaxTentativas = 3;
     private const string GraphVersao = "v21.0";
+    // Endpoint do dashboard de vendas (Google Apps Script). Não é segredo; pode ser
+    // trocado por TDS_VENDAS_URL. O token (TDS_VENDAS_TOKEN) é segredo e só vem do Azure.
+    private const string VendasUrlPadrao =
+        "https://script.google.com/macros/s/AKfycbw0v0qptJjZMBcyLuipqvpPoCpnSc97wVekVkyXBeZFuzvCVlsX8hPMdn-g7x6CbAA/exec";
 
     private readonly ApplicationDbContext _db;
     private readonly IHttpClientFactory _httpFactory;
@@ -52,6 +56,10 @@ public class ConversaoServerService
         && (Env("META_ACCESS_TOKEN") != null || c.RastreamentoServidorAtivo);
     private bool Ga4Ligado(ConfiguracaoLoja c) => !string.IsNullOrWhiteSpace(Ga4Secret(c))
         && (Env("GA4_API_SECRET") != null || c.RastreamentoServidorAtivo);
+    // Planilha de vendas: ligada quando há o token (só via Azure). URL com padrão embutido.
+    private string? VendasToken() => Env("TDS_VENDAS_TOKEN");
+    private string VendasUrl() => Env("TDS_VENDAS_URL") ?? VendasUrlPadrao;
+    private bool PlanilhaLigada() => !string.IsNullOrWhiteSpace(VendasToken());
     private static string? Vazio(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     /// <summary>
@@ -64,20 +72,20 @@ public class ConversaoServerService
         try
         {
             if (pedido.Status != StatusPedido.Pago) return;
-            if (pedido.MetaCapiEnviadoEm != null && pedido.Ga4MpEnviadoEm != null) return;
             if (pedido.EnvioServerTentativas >= MaxTentativas) return;
 
             var cfg = await _db.ConfiguracoesLoja.AsNoTracking().FirstOrDefaultAsync() ?? new ConfiguracaoLoja();
-            var metaLigado = MetaLigado(cfg);
-            var ga4Ligado = Ga4Ligado(cfg);
-            if (!metaLigado && !ga4Ligado) return;
+            var metaPend = MetaLigado(cfg) && pedido.MetaCapiEnviadoEm == null;
+            var ga4Pend = Ga4Ligado(cfg) && pedido.Ga4MpEnviadoEm == null;
+            var planilhaPend = PlanilhaLigada() && pedido.PlanilhaVendaEnviadoEm == null;
+            if (!metaPend && !ga4Pend && !planilhaPend) return;
 
             pedido.EnvioServerTentativas++;
 
             var (slug, nome) = await ResolverCursoAsync(pedido);
             var valor = ValorPago(pedido);
 
-            if (pedido.MetaCapiEnviadoEm == null && metaLigado)
+            if (metaPend)
             {
                 // Envio de PRODUÇÃO nunca anexa test_event_code: a compra real conta
                 // como conversão de produção no Meta. O test code só existe no teste
@@ -85,10 +93,16 @@ public class ConversaoServerService
                 var (ok, _) = await EnviarMetaAsync(cfg, pedido, slug, nome, valor, testEventCode: null);
                 if (ok) pedido.MetaCapiEnviadoEm = DateTime.Now;
             }
-            if (pedido.Ga4MpEnviadoEm == null && ga4Ligado)
+            if (ga4Pend)
             {
                 var (ok, _) = await EnviarGa4Async(cfg, pedido, slug, nome, valor, debug: false);
                 if (ok) pedido.Ga4MpEnviadoEm = DateTime.Now;
+            }
+            if (planilhaPend)
+            {
+                // Dashboard de vendas (planilha): fire-and-forget. ok ou duplicado = feito.
+                var (ok, _) = await EnviarPlanilhaVendaAsync(pedido, slug, nome, valor);
+                if (ok) pedido.PlanilhaVendaEnviadoEm = DateTime.Now;
             }
 
             await _db.SaveChangesAsync();
@@ -179,6 +193,7 @@ public class ConversaoServerService
             // Informativo (só afeta o teste sintético, nunca a compra real):
             metaTestEventCodePresente = Env("META_TEST_EVENT_CODE") != null,
             chaveDiagConfigurada = !string.IsNullOrWhiteSpace(ChaveDiag(cfg)),
+            planilhaVendasLigada = PlanilhaLigada(),
             pixel = MetaPixel(cfg),
             measurement = Ga4Measurement(cfg)
         };
@@ -288,6 +303,103 @@ public class ConversaoServerService
         return (sucesso, string.IsNullOrWhiteSpace(corpo) ? "(sem corpo — 204 No Content)" : corpo);
     }
 
+    // ── Dashboard de vendas (planilha Google via Apps Script) ────────────────
+    private async Task<(bool ok, string raw)> EnviarPlanilhaVendaAsync(Pedido pedido, string slug, string nome, decimal valor)
+    {
+        var corpo = new Dictionary<string, object?>
+        {
+            ["token"] = VendasToken(),
+            ["pedido"] = pedido.Id.ToString(),
+            ["data_hora"] = new DateTimeOffset(pedido.PagoEm ?? DateTime.Now).ToString("yyyy-MM-ddTHH:mm:sszzz"),
+            ["curso_slug"] = slug,
+            ["curso_nome"] = nome,
+            ["valor"] = valor,
+            ["forma_pagamento"] = MapearMetodo(pedido.MetodoPagamento),
+            ["status"] = "aprovado",
+            ["utm_source"] = pedido.UtmSource ?? "",
+            ["utm_medium"] = pedido.UtmMedium ?? "",
+            ["utm_campaign"] = pedido.UtmCampaign ?? "",
+            ["utm_content"] = pedido.UtmContent ?? "",
+            ["utm_term"] = pedido.UtmTerm ?? "",
+            ["ga_client_id"] = pedido.GaClientId ?? "",
+            ["ga_session_id"] = pedido.GaSessionId ?? ""
+        };
+        var (ok, resp) = await PostPlanilhaAsync(corpo);
+        if (!ok) _logger.LogWarning("[TDS] Planilha venda pedido {Id}: {Resp}", pedido.Id, resp);
+        return (ok, resp);
+    }
+
+    /// <summary>
+    /// Teste pedido pelo consultor: envia {pedido:"TESTE-DEV", status:"teste"} e
+    /// devolve a resposta crua. Não marca nada. (A linha de teste o consultor apaga.)
+    /// </summary>
+    public async Task<string> TestarPlanilhaAsync()
+    {
+        if (!PlanilhaLigada()) return "Planilha não configurada (defina TDS_VENDAS_TOKEN no Azure).";
+        var corpo = new Dictionary<string, object?>
+        {
+            ["token"] = VendasToken(),
+            ["pedido"] = "TESTE-DEV",
+            ["status"] = "teste",
+            ["curso_slug"] = "teste-dev",
+            ["curso_nome"] = "Teste de integracao",
+            ["valor"] = 0,
+            ["forma_pagamento"] = "pix"
+        };
+        var (ok, resp) = await PostPlanilhaAsync(corpo);
+        return $"[{(ok ? "OK" : "FALHOU")}] {resp}";
+    }
+
+    /// <summary>
+    /// Envio retroativo: todos os pedidos pagos a partir de <paramref name="desde"/>.
+    /// O endpoint ignora repetidos (duplicado), então é seguro reenviar. Marca a flag.
+    /// </summary>
+    public async Task<object> ReenviarPlanilhaDesdeAsync(DateTime desde)
+    {
+        if (!PlanilhaLigada()) return new { ok = false, mensagem = "Planilha não configurada (defina TDS_VENDAS_TOKEN no Azure)." };
+        var pedidos = await _db.Pedidos.Include(p => p.Itens)
+            .Where(p => p.Status == StatusPedido.Pago && p.PagoEm != null && p.PagoEm >= desde)
+            .OrderBy(p => p.Id).ToListAsync();
+        int enviados = 0, duplicados = 0, falhas = 0;
+        var detalhes = new List<object>();
+        foreach (var pedido in pedidos)
+        {
+            var (slug, nome) = await ResolverCursoAsync(pedido);
+            var valor = ValorPago(pedido);
+            var (ok, resp) = await EnviarPlanilhaVendaAsync(pedido, slug, nome, valor);
+            var dup = CampoBool(resp, "duplicado");
+            if (ok)
+            {
+                pedido.PlanilhaVendaEnviadoEm ??= DateTime.Now;
+                if (dup) duplicados++; else enviados++;
+            }
+            else falhas++;
+            detalhes.Add(new { pedido = pedido.Id, ok, duplicado = dup });
+        }
+        await _db.SaveChangesAsync();
+        return new { ok = true, desde, total = pedidos.Count, enviados, duplicados, falhas, detalhes };
+    }
+
+    private async Task<(bool ok, string raw)> PostPlanilhaAsync(object corpo)
+    {
+        try
+        {
+            var client = _httpFactory.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(10);
+            var json = JsonSerializer.Serialize(corpo);
+            // text/plain: o Apps Script lê e.postData.contents; o cliente segue o 302
+            // do Google por padrão (AllowAutoRedirect) para ler a resposta JSON.
+            var resp = await client.PostAsync(VendasUrl(), new StringContent(json, Encoding.UTF8, "text/plain"));
+            var texto = await resp.Content.ReadAsStringAsync();
+            var ok = resp.IsSuccessStatusCode && CampoBool(texto, "ok");
+            return (ok, string.IsNullOrWhiteSpace(texto) ? "(sem corpo)" : texto);
+        }
+        catch (Exception ex)
+        {
+            return (false, $"erro: {ex.Message}");
+        }
+    }
+
     // ── Auxiliares ──────────────────────────────────────────────────────────
     private static decimal ValorPago(Pedido p) => Math.Min(p.ValorRecebido ?? p.Total, p.Total);
 
@@ -374,5 +486,16 @@ public class ConversaoServerService
         }
         catch { /* resposta não-JSON */ }
         return 0;
+    }
+
+    private static bool CampoBool(string json, string campo)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty(campo, out var v) && v.ValueKind == JsonValueKind.True) return true;
+        }
+        catch { /* resposta não-JSON */ }
+        return false;
     }
 }

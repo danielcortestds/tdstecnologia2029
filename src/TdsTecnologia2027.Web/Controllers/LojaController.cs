@@ -328,7 +328,7 @@ public class LojaController : Controller
     public async Task<IActionResult> Ping()
     {
         var ultimoId = await _db.Pedidos.OrderByDescending(p => p.Id).Select(p => (int?)p.Id).FirstOrDefaultAsync();
-        return Json(new { ok = true, build = "loja-rastreamento-server-v4", ultimoPedido = ultimoId });
+        return Json(new { ok = true, build = "loja-rastreamento-server-v5", ultimoPedido = ultimoId });
     }
 
     /// <summary>
@@ -364,6 +364,36 @@ public class LojaController : Controller
         if (string.IsNullOrWhiteSpace(chave) || k != chave)
             return NotFound();
         return Json(await _conversao.StatusAsync());
+    }
+
+    /// <summary>
+    /// Teste da integração do dashboard de vendas (planilha): envia uma linha
+    /// "TESTE-DEV" e devolve a resposta crua. Guardado pela chave de diagnóstico.
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> TestarPlanilha(string? k)
+    {
+        var chave = await _conversao.ChaveDiagAsync();
+        if (string.IsNullOrWhiteSpace(chave) || k != chave)
+            return NotFound();
+        return Json(new { resultado = await _conversao.TestarPlanilhaAsync() });
+    }
+
+    /// <summary>
+    /// Envio retroativo das vendas aprovadas para a planilha, a partir de uma data
+    /// (padrão 01/12/2026). O endpoint ignora repetidos. Chave de diagnóstico.
+    /// </summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public async Task<IActionResult> ReenviarPlanilha(string? k, string? desde)
+    {
+        var chave = await _conversao.ChaveDiagAsync();
+        if (string.IsNullOrWhiteSpace(chave) || k != chave)
+            return NotFound();
+        if (!DateTime.TryParse(desde, out var dt))
+            dt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        return Json(await _conversao.ReenviarPlanilhaDesdeAsync(dt));
     }
 
     /// <summary>
@@ -417,6 +447,10 @@ public class LojaController : Controller
             temFbc = !string.IsNullOrWhiteSpace(pedido.Fbc),
             temGaClientId = !string.IsNullOrWhiteSpace(pedido.GaClientId),
             temGaSessionId = !string.IsNullOrWhiteSpace(pedido.GaSessionId),
+            planilhaEnviadoEm = pedido.PlanilhaVendaEnviadoEm,
+            utmSource = pedido.UtmSource,
+            utmMedium = pedido.UtmMedium,
+            utmCampaign = pedido.UtmCampaign,
             itens = pedido.Itens.Count
         });
     }
@@ -895,6 +929,34 @@ public class LojaController : Controller
 
         pedido.ClienteUserAgent = Limitar(req.Headers.UserAgent.ToString(), 400);
         pedido.OrigemUrl = Limitar(req.Headers.Referer.ToString(), 400);
+
+        CapturarUtm(pedido);
+    }
+
+    /// <summary>
+    /// Grava no pedido os utm_* de primeiro toque: o cookie tds_utm (1ª entrada, 30d)
+    /// tem precedência; na falta dele, usa os utm_* da query atual. Sem UTM: fica vazio.
+    /// </summary>
+    private void CapturarUtm(Pedido pedido)
+    {
+        var req = HttpContext.Request;
+        Dictionary<string, string>? doCookie = null;
+        if (req.Cookies.TryGetValue("tds_utm", out var raw) && !string.IsNullOrWhiteSpace(raw))
+        {
+            try { doCookie = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(raw); }
+            catch { /* cookie corrompido: ignora */ }
+        }
+        string? Valor(string chave)
+        {
+            if (doCookie != null && doCookie.TryGetValue(chave, out var v) && !string.IsNullOrWhiteSpace(v)) return v;
+            if (req.Query.TryGetValue(chave, out var q) && !string.IsNullOrWhiteSpace(q)) return q.ToString();
+            return null;
+        }
+        pedido.UtmSource = Limitar(Valor("utm_source"), 100);
+        pedido.UtmMedium = Limitar(Valor("utm_medium"), 100);
+        pedido.UtmCampaign = Limitar(Valor("utm_campaign"), 150);
+        pedido.UtmContent = Limitar(Valor("utm_content"), 150);
+        pedido.UtmTerm = Limitar(Valor("utm_term"), 150);
     }
 
     private static string? Limitar(string? valor, int max)

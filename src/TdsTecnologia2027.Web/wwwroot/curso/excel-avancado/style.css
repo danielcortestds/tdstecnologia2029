@@ -234,3 +234,6 @@ footer small{width:100%;font-size:11px}
 /* Sobre o curso (texto vindo do Admin) */
 .about-text{color:var(--muted);font-size:15.5px;line-height:1.85;margin-top:22px;white-space:pre-line}
 .modules li em{font-style:normal;font-size:12px;color:#8aa696;margin-left:8px;white-space:nowrap}
+
+/* Fix: numero da parcela herda o tamanho grande do strong (a regra .price strong>span, feita so para o rotulo "10x de", tambem encolhia o numero data-tp="parc"). */
+.price strong [data-tp]{font:inherit;letter-spacing:inherit}

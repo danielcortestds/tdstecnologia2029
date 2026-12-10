@@ -236,3 +236,6 @@ footer small{width:100%;font-size:11px}
 }
 
 .video-embed video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;object-fit:cover}
+
+/* Fix: numero da parcela herda o tamanho grande do strong (a regra .price strong>span, feita so para o rotulo "10x de", tambem encolhia o numero data-tp="parc"). */
+.price strong [data-tp]{font:inherit;letter-spacing:inherit}

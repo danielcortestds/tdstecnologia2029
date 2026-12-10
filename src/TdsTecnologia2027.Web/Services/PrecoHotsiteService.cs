@@ -18,6 +18,9 @@ public record PrecoCurso(decimal Preco, decimal? PrecoDe);
 ///   parc = parcela (Preço/10)   tot = total (Preço)
 ///   pix  = Preço × 0,9 (10% off) de  = Preço "de" riscado (só do banco, se houver)
 ///
+/// Preço "de": se o curso não tiver PrecoDe no banco (ou ele não for maior que o
+/// Preço), o bloco "De R$ ... por" é removido da página — não fica valor fixo do HTML.
+///
 /// Se o curso não existir no banco, estiver com Preço 0 ou algo falhar, o HTML
 /// é devolvido inalterado — o valor escrito no arquivo serve de fallback, então
 /// a página nunca quebra nem mostra marcador cru.
@@ -64,6 +67,11 @@ public class PrecoHotsiteService
     private static readonly Regex RegexSpan =
         new(@"<span data-tp=""(parc|tot|pix|de)"">[^<]*</span>", RegexOptions.Compiled);
 
+    // Elemento que envolve o preço "de" (ex.: <small>De R$ <span data-tp="de">990,00</span> por</small>
+    // ou <div class="price-was">de <s>R$ <span data-tp="de">990</span></s></div>).
+    private static readonly Regex RegexBlocoDe =
+        new(@"<(small|div)\b[^>]*>[^<]*(?:<s>)?[^<]*<span data-tp=""de"">[^<]*</span>[^<]*(?:</s>)?[^<]*</\1>", RegexOptions.Compiled);
+
     /// <summary>Extrai o slug do curso do primeiro data-curso="..." do HTML (null se não houver).</summary>
     public static string? ExtrairSlug(string html)
     {
@@ -82,6 +90,10 @@ public class PrecoHotsiteService
         var pix = Cheio(decimal.Round(preco.Preco * (100 - DescontoPixPct) / 100m, 2));
         var deStr = (preco.PrecoDe is decimal de && de > preco.Preco) ? Cheio(de) : null;
 
+        // Sem preço "de" no banco → tira o bloco riscado (não usa o valor escrito no HTML).
+        if (deStr is null)
+            html = RegexBlocoDe.Replace(html, string.Empty);
+
         html = RegexSpan.Replace(html, m =>
         {
             var key = m.Groups[1].Value;
@@ -90,7 +102,7 @@ public class PrecoHotsiteService
                 "parc" => parc,
                 "tot" => tot,
                 "pix" => pix,
-                "de" => deStr,       // sem PrecoDe no banco → mantém o valor autoral (âncora)
+                "de" => deStr,
                 _ => null
             };
             return val is null ? m.Value : $"<span data-tp=\"{key}\">{val}</span>";

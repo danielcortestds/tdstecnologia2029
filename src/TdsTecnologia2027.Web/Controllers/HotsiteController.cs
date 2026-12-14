@@ -15,7 +15,8 @@ namespace TdsTecnologia2027.Web.Controllers;
 /// /api/hotsite/{slug} devolve os dados do curso cadastrados no Admin (nome,
 /// descrições, carga horária, preço, módulos e aulas) para os hotsites
 /// dinâmicos montarem a página: mudou no Admin, o hotsite acompanha.
-/// Não expõe os links dos vídeos (só títulos e durações).
+/// Não expõe os links dos vídeos (só títulos e durações), exceto as 2 primeiras
+/// aulas (campo aulasGratis), liberadas de propósito como amostra no hotsite.
 /// </summary>
 public class HotsiteController : Controller
 {
@@ -67,7 +68,7 @@ public class HotsiteController : Controller
                         m.Titulo,
                         Aulas = m.Licoes
                             .OrderBy(l => l.Ordem).ThenBy(l => l.Id)
-                            .Select(l => new { l.Titulo, l.Duracao })
+                            .Select(l => new { l.Titulo, l.Duracao, l.UrlVideoVimeo })
                             .ToList()
                     })
                     .ToList(),
@@ -81,6 +82,16 @@ public class HotsiteController : Controller
         var totalAulas = curso.Modulos.Sum(m => m.Aulas.Count);
         var totalMinutos = curso.Modulos.Sum(m => m.Aulas.Sum(a => a.Duracao));
         var temDe = curso.PrecoDe is decimal de && de > curso.Preco;
+
+        // Aulas liberadas: APENAS as 2 primeiras aulas (na ordem) que tenham vídeo
+        // válido no Vimeo. Só estas têm o ID exposto; as demais nunca saem na API.
+        var aulasGratis = curso.Modulos
+            .SelectMany(m => m.Aulas)
+            .Select(a => new { a.Titulo, Vimeo = ParseVimeo(a.UrlVideoVimeo) })
+            .Where(a => a.Vimeo is not null)
+            .Take(2)
+            .Select(a => new { titulo = a.Titulo, vimeoId = a.Vimeo!.Value.id, vimeoHash = a.Vimeo!.Value.hash })
+            .ToList();
 
         var dados = new
         {
@@ -109,7 +120,8 @@ public class HotsiteController : Controller
             {
                 titulo = m.Titulo,
                 aulas = m.Aulas.Select(a => new { titulo = a.Titulo, duracao = a.Duracao })
-            })
+            }),
+            aulasGratis
         };
 
         _cache.Set(chave, (object)dados, TimeSpan.FromSeconds(60));
@@ -120,5 +132,22 @@ public class HotsiteController : Controller
     {
         var s = v.ToString("N2", PtBr);
         return s.EndsWith(",00", StringComparison.Ordinal) ? s[..^3] : s;
+    }
+
+    /// <summary>
+    /// Extrai o ID numérico do Vimeo e, quando houver, o hash de privacidade,
+    /// aceitando URL completa (vimeo.com/123, player.vimeo.com/video/123?h=abc,
+    /// vimeo.com/123/abc) ou só o número. Devolve null se não houver ID.
+    /// </summary>
+    private static (string id, string? hash)? ParseVimeo(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var idMatch = System.Text.RegularExpressions.Regex.Match(url, @"\d{6,}");
+        if (!idMatch.Success) return null;
+        var id = idMatch.Value;
+        var hashMatch = System.Text.RegularExpressions.Regex.Match(
+            url, @"(?:[?&]h=|/" + id + @"/)([0-9A-Za-z]+)");
+        var hash = hashMatch.Success ? hashMatch.Groups[1].Value : null;
+        return (id, hash);
     }
 }

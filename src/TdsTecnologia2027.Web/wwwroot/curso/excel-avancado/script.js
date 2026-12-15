@@ -56,50 +56,15 @@ function aplicarDados(d) {
     document.querySelectorAll('[data-tp="tot"]').forEach(el => { el.textContent = d.precoTexto; });
     document.querySelectorAll('[data-tp="pix"]').forEach(el => { el.textContent = d.pixTexto; });
     document.querySelectorAll('[data-curso-valor]').forEach(el => { el.setAttribute('data-curso-valor', Number(d.preco).toFixed(2)); });
+    const blocoDe = document.querySelector('[data-cd="blocoDe"]');
+    if (blocoDe) {
+      if (d.precoDeTexto) { blocoDe.style.display = ''; blocoDe.querySelector('[data-tp="de"]').textContent = d.precoDeTexto; }
+      else blocoDe.style.display = 'none';
+    }
   }
   const itemMaterial = document.querySelector('[data-cd="itemMaterial"]');
   if (itemMaterial && d.temMaterial === false) itemMaterial.style.display = 'none';
-  renderAulasGratis(d.aulasGratis);
 }
-
-// ===== Aulas liberadas: as 2 primeiras aulas, grátis (player Vimeo em modal) =====
-function renderAulasGratis(aulas) {
-  const sec = document.querySelector('#aulas-gratis');
-  const wrap = document.querySelector('#fl-cards');
-  if (!sec || !wrap || !Array.isArray(aulas) || aulas.length === 0) return;
-  wrap.innerHTML = aulas.map((a, i) => {
-    const src = `https://player.vimeo.com/video/${encodeURIComponent(a.vimeoId)}` +
-      (a.vimeoHash ? `?h=${encodeURIComponent(a.vimeoHash)}` : '');
-    return `<button class="fl-card" type="button" data-fl-src="${esc(src)}" data-fl-title="${esc(a.titulo)}">` +
-      `<span class="fl-play" aria-hidden="true">▶</span>` +
-      `<span class="fl-num">AULA ${i + 1} · GRÁTIS</span>` +
-      `<span class="fl-title">${esc(a.titulo)}</span></button>`;
-  }).join('');
-  wrap.querySelectorAll('[data-fl-src]').forEach(b =>
-    b.addEventListener('click', () => abrirAula(b.dataset.flSrc, b.dataset.flTitle)));
-  sec.hidden = false;
-}
-function abrirAula(src, titulo) {
-  const modal = document.querySelector('#fl-modal');
-  const player = document.querySelector('#fl-modal-player');
-  const t = document.querySelector('#fl-modal-title');
-  if (!modal || !player) return;
-  if (t) t.textContent = titulo || '';
-  const url = src + (src.includes('?') ? '&' : '?') + 'autoplay=1&texttrack=pt&title=0&byline=0&portrait=0&dnt=1';
-  player.innerHTML = `<iframe src="${url}" title="${esc(titulo || 'Aula')}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
-  modal.hidden = false;
-  document.body.style.overflow = 'hidden';
-}
-function fecharAula() {
-  const modal = document.querySelector('#fl-modal');
-  const player = document.querySelector('#fl-modal-player');
-  if (!modal) return;
-  modal.hidden = true;
-  if (player) player.innerHTML = '';   // para o vídeo ao fechar
-  document.body.style.overflow = '';
-}
-document.querySelectorAll('[data-fl-close]').forEach(el => el.addEventListener('click', fecharAula));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharAula(); });
 
 renderModulos(modulosReserva);
 fetch(`/api/hotsite/${encodeURIComponent(SLUG)}`, { headers: { Accept: 'application/json' } })

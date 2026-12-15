@@ -1,0 +1,92 @@
+/* ===========================================================================
+   TDS — melhorias compartilhadas dos hot sites (Famílias A escura e B clara)
+   Injeta: professor, 2 aulas grátis, selo de garantia 7 dias e esconde o
+   desconto "De R$ ... por". O tema (claro/escuro) é detectado pelo JS, que
+   marca cada bloco com .txe (escuro) ou .txe.txe-light (claro).
+   =========================================================================== */
+.txe{
+  --x-accent:#8fe3b0; --x-on:#06231f; --x-bg:#0d1f16; --x-card:#13251c;
+  --x-text:#eef6f1; --x-muted:#a7b3ac; --x-line:#ffffff1f;
+}
+.txe.txe-light{
+  --x-accent:#e0a800; --x-on:#1a1500; --x-bg:#eef0ea; --x-card:#ffffff;
+  --x-text:#172126; --x-muted:#5c6763; --x-line:#0000001a;
+}
+
+/* Esconde o "De R$ ... por" nos wrappers com classe/atributo.
+   (O <small> solto da Família A é removido pelo JS.) */
+[data-cd="blocoDe"], .price-was { display:none !important; }
+
+/* Seção full-width injetada */
+.txe-section{ background:var(--x-bg); color:var(--x-text); font-family:inherit;
+  padding:clamp(54px,8vw,104px) 6%; }
+.txe-wrap{ max-width:1040px; margin:0 auto; }
+.txe-eyebrow{ font-weight:700; font-size:12px; line-height:1; letter-spacing:1.6px;
+  color:var(--x-accent); text-transform:uppercase; display:flex; align-items:center;
+  gap:8px; margin-bottom:16px; }
+.txe-eyebrow:before{ content:''; width:6px; height:6px; border-radius:50%;
+  background:var(--x-accent); }
+
+/* ===== Professor ===== */
+.txe-prof{ display:grid; grid-template-columns:auto 1fr; gap:34px; align-items:center;
+  background:var(--x-card); border:1px solid var(--x-line); border-radius:18px; padding:36px; }
+.txe-prof-photo{ width:160px; height:160px; border-radius:50%; object-fit:cover;
+  object-position:center top; border:3px solid var(--x-accent); }
+.txe-prof h2{ font-weight:800; font-size:30px; line-height:1.1; letter-spacing:-.5px; margin:4px 0; }
+.txe-prof-role{ color:var(--x-accent); font-weight:700; font-size:13.5px; margin:0 0 12px; }
+.txe-prof-bio{ color:var(--x-muted); font-size:15px; line-height:1.7; margin:0; max-width:600px; }
+.txe-prof-badges{ display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.txe-prof-badges span{ font-weight:600; font-size:12px; line-height:1; color:var(--x-text);
+  background:transparent; border:1px solid var(--x-line); border-radius:999px; padding:8px 14px; }
+@media(max-width:760px){
+  .txe-prof{ grid-template-columns:1fr; text-align:center; padding:26px; gap:20px; }
+  .txe-prof-photo{ margin:0 auto; width:132px; height:132px; }
+  .txe-prof-bio{ margin-inline:auto; }
+  .txe-prof-badges{ justify-content:center; }
+  .txe-prof .txe-eyebrow{ justify-content:center; }
+}
+
+/* ===== Aulas grátis ===== */
+.txe-fl-head{ text-align:center; max-width:640px; margin:0 auto 26px; }
+.txe-fl-head .txe-eyebrow{ justify-content:center; }
+.txe-fl-head h2{ font-weight:800; font-size:clamp(26px,4vw,38px); line-height:1.1;
+  letter-spacing:-.5px; margin:0 0 10px; }
+.txe-fl-head p{ color:var(--x-muted); margin:0; }
+.txe-fl-em{ color:var(--x-accent); }
+.txe-fl-cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  gap:16px; max-width:760px; margin:0 auto; }
+.txe-fl-card{ display:flex; flex-direction:column; align-items:flex-start; gap:10px;
+  text-align:left; cursor:pointer; background:var(--x-card); border:1px solid var(--x-line);
+  border-radius:14px; padding:22px; color:var(--x-text); font:inherit;
+  transition:border-color .2s, transform .2s; }
+.txe-fl-card:hover{ border-color:var(--x-accent); transform:translateY(-2px); }
+.txe-fl-play{ width:44px; height:44px; border-radius:50%; background:var(--x-accent);
+  color:var(--x-on); display:flex; align-items:center; justify-content:center;
+  font-size:16px; padding-left:3px; }
+.txe-fl-num{ font-weight:700; font-size:11px; line-height:1; letter-spacing:1.5px; color:var(--x-accent); }
+.txe-fl-title{ font-weight:600; font-size:15px; line-height:1.4; }
+
+/* ===== Garantia 7 dias (dentro do card de preço) ===== */
+.txe-guar{ display:flex; align-items:center; gap:13px; margin:16px 0 0; padding:13px 15px;
+  border:1px dashed var(--x-accent); border-radius:12px; color:var(--x-text); }
+.txe-guar-seal{ flex:0 0 auto; width:52px; height:52px; border-radius:50%; display:flex;
+  flex-direction:column; align-items:center; justify-content:center; background:var(--x-accent);
+  color:var(--x-on); font-weight:800; font-size:20px; line-height:1; }
+.txe-guar-seal small{ font-size:8px; letter-spacing:1.2px; }
+.txe-guar b{ display:block; font-size:14px; }
+.txe-guar span{ font-size:12px; opacity:.8; }
+
+/* ===== Modal do player ===== */
+.txe-modal{ position:fixed; inset:0; z-index:2147483600; display:flex; align-items:center;
+  justify-content:center; padding:20px; }
+.txe-modal[hidden]{ display:none; }
+.txe-modal-bd{ position:absolute; inset:0; background:rgba(0,0,0,.82); }
+.txe-modal-box{ position:relative; width:min(900px,100%); background:var(--x-card);
+  border:1px solid var(--x-line); border-radius:14px; padding:16px; }
+.txe-modal-title{ font-weight:700; font-size:15px; margin:2px 6px 12px; color:var(--x-text); }
+.txe-modal-player{ position:relative; aspect-ratio:16/9; border-radius:10px; overflow:hidden; background:#000; }
+.txe-modal-player iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; }
+.txe-modal-close{ position:absolute; top:-16px; right:-16px; width:42px; height:42px;
+  border-radius:50%; border:0; background:var(--x-accent); color:var(--x-on); font-size:24px;
+  line-height:1; cursor:pointer; box-shadow:0 4px 14px rgba(0,0,0,.4); }
+@media(max-width:760px){ .txe-modal-close{ top:8px; right:8px; } }

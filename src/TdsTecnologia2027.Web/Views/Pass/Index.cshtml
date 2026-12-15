@@ -19,6 +19,8 @@
     var pctEco = totalIndividual > 0 ? (int)Math.Round((economia / totalIndividual) * 100m) : 0;
     var totalHoras = Model.Cursos.Sum(c => c.CargaHoraria);
     var totalAulas = Model.Cursos.Sum(c => c.Modulos.Sum(m => m.Licoes.Count));
+    // Valor por hora (arredondado p/ cima, p/ "menos de R$ X por hora" ser sempre verdadeiro).
+    var porHora = totalHoras > 0 ? Math.Ceiling(plano.Preco / totalHoras).ToString("C0", pt) : "";
 
     string Icone(TdsTecnologia2027.Web.Models.CursoOnline c) =>
         string.IsNullOrWhiteSpace(c.IconeCapa) ? "bi-play-circle-fill" : c.IconeCapa;
@@ -74,6 +76,7 @@
         .price-pill{display:inline-flex;align-items:baseline;gap:6px;font-family:var(--display)}
         .price-pill b{font-size:1.5rem;font-weight:800}
         .hero-micro{margin-top:22px;color:var(--muted);font-size:.84rem}
+        .hero-micro .hl{color:var(--teal-soft);font-weight:800}
         .trust{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#070b10}
         .trust-in{display:flex;flex-wrap:wrap;gap:18px 40px;justify-content:center;padding:20px 0;color:#b9c6d1;font-size:.9rem}
         .trust-in span{display:inline-flex;align-items:center;gap:9px}.trust-in i{color:var(--teal)}
@@ -145,6 +148,9 @@
         .eco-de{color:var(--muted);font-size:1.05rem}.eco-de s{color:#7e8b97}
         .eco-por{color:#fff;font-size:1.05rem;margin-left:14px}.eco-por b{color:var(--teal-soft);font-size:1.35rem}
         .eco-badge{display:inline-block;margin-top:18px;background:var(--teal);color:#06231f;font:800 1.08rem var(--display);padding:13px 28px;border-radius:999px;box-shadow:0 12px 34px rgba(45,212,191,.28)}
+        .eco-hours{margin-top:18px;color:#cdd7df;font-size:1.04rem}
+        .eco-hours strong{color:#fff;font-weight:800}
+        .eco-hours b{color:var(--teal-soft);font-weight:800}
         @@media(max-width:620px){.eco-stats{grid-template-columns:repeat(2,1fr)}.eco-por{display:block;margin:8px 0 0 0}}
         footer{border-top:1px solid var(--line);background:#04070a;padding:40px 0 30px}
         .foot-in{display:flex;flex-wrap:wrap;gap:18px;justify-content:space-between;align-items:center;color:var(--muted);font-size:.82rem}
@@ -188,13 +194,14 @@
                 <a class="btn btn-teal tds-purchase" href="/assinar" data-curso="tds-pass" data-curso-valor="@plano.Preco.ToString("0.00", CultureInfo.InvariantCulture)"><i class="bi bi-infinity"></i> Assinar · <span class="price-pill"><b>@mensal</b>/mês</span></a>
                 <a class="btn btn-ghost" href="#inclui">Ver tudo que inclui</a>
             </div>
-            <div class="hero-micro">@nCursos cursos &middot; +@totalHoras h de aula &middot; @totalAulas aulas &middot; certificados &middot; @plano.DuracaoMeses meses@(plano.BonusAtivo ? $" (+{plano.BonusMeses} de bônus)" : "")</div>
+            <div class="hero-micro">@nCursos cursos &middot; <b class="hl">+@totalHoras horas de aula</b> &middot; @totalAulas aulas &middot; certificados &middot; @plano.DuracaoMeses meses@(plano.BonusAtivo ? $" (+{plano.BonusMeses} de bônus)" : "")</div>
         </div>
     </section>
 
     <div class="trust">
         <div class="wrap trust-in">
             <span><i class="bi bi-collection-play-fill"></i> @nCursos cursos incluídos</span>
+            <span><i class="bi bi-clock-fill"></i> +@totalHoras horas de conteúdo</span>
             <span><i class="bi bi-stars"></i> Premium também (sem exceção)</span>
             <span><i class="bi bi-patch-check-fill"></i> Certificado de conclusão</span>
             <span><i class="bi bi-arrow-repeat"></i> Cursos novos sem pagar a mais</span>
@@ -287,6 +294,10 @@
                     <span class="eco-por">No TDS Pass: <b>@total</b></span>
                 </div>
                 <div class="eco-badge">Você economiza @economia.ToString("C0", pt) &middot; @pctEco% de desconto</div>
+                @if (totalHoras > 0)
+                {
+                    <div class="eco-hours"><strong>+@totalHoras horas</strong> de conteúdo no total &middot; sai a <b>menos de @porHora por hora</b> no Pass</div>
+                }
             </div>
         </div>
     </section>

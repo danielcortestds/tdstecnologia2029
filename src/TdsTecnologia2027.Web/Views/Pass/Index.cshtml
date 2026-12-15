@@ -124,6 +124,11 @@
         .pcard li i{color:var(--teal);margin-top:2px}
         .pcard .btn{width:100%;justify-content:center}
         .pcard .foot{text-align:center;color:var(--muted);font-size:.74rem;margin:14px 0 0}
+        .pcard .guar{display:flex;align-items:center;gap:13px;margin:16px 0 0;padding:13px 15px;border:1px dashed var(--teal);border-radius:12px;color:var(--ink)}
+        .pcard .guar .seal{flex:0 0 auto;width:52px;height:52px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--teal);color:#06231f;font-weight:800;font-size:20px;line-height:1}
+        .pcard .guar .seal small{font-size:8px;letter-spacing:1.2px}
+        .pcard .guar b{display:block;font-size:14px}
+        .pcard .guar span{font-size:12px;color:var(--muted)}
         .faq{max-width:760px;margin:0 auto}
         .faq details{border-bottom:1px solid var(--line)}
         .faq summary{list-style:none;cursor:pointer;padding:20px 2px;font:800 1.02rem var(--display);display:flex;justify-content:space-between;gap:16px}
@@ -316,6 +321,10 @@
                     <li><i class="bi bi-check-circle-fill"></i> Área do Aluno com seu progresso</li>
                 </ul>
                 <a class="btn btn-teal tds-purchase" href="/assinar" data-curso="tds-pass" data-curso-valor="@plano.Preco.ToString("0.00", CultureInfo.InvariantCulture)"><i class="bi bi-infinity"></i> Assinar o TDS Pass</a>
+                <div class="guar">
+                    <span class="seal" aria-hidden="true">7<small>DIAS</small></span>
+                    <div><b>Garantia incondicional de 7 dias</b><span>Não curtiu? Devolvemos 100% do valor, sem burocracia.</span></div>
+                </div>
                 <p class="foot">Pagamento único parcelado (não é mensalidade recorrente). Condições do checkout oficial da TDS prevalecem.</p>
             </div>
         </div>

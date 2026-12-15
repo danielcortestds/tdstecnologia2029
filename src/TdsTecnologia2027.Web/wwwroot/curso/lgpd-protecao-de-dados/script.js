@@ -83,7 +83,9 @@
   });
 
   const videoFrame = document.querySelector('.video-frame');
-  const videoUrl = videoFrame ? videoFrame.dataset.videoSrc.trim() : '';
+  // O vídeo toca pelo <source> no HTML; este bloco (data-video-src) é opcional.
+  // Sem o atributo, dataset.videoSrc é undefined — guardamos para não lançar erro.
+  const videoUrl = videoFrame && videoFrame.dataset.videoSrc ? videoFrame.dataset.videoSrc.trim() : '';
   if (videoFrame && videoUrl) {
     const player = videoFrame.querySelector('.course-video');
     const preview = videoFrame.querySelector('.video-preview');

@@ -283,7 +283,11 @@ app.Use(async (context, next) =>
 });
 
 app.UseDefaultFiles(); // serve index.html em pastas como /curso/{slug}/ (hotsites)
-app.UseStaticFiles();
+// Registra MIME de legenda (.vtt não está no mapa padrão -> UseStaticFiles dava 404
+// nas legendas dos vídeos promocionais). Agora as legendas dos hotsites são servidas.
+var provedorTipos = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+provedorTipos.Mappings[".vtt"] = "text/vtt";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = provedorTipos });
 app.UseRouting();
 app.UseSession();
 app.UseAuthentication();

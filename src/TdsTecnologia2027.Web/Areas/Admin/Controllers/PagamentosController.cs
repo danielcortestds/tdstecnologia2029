@@ -16,10 +16,13 @@ public class PagamentosController : Controller
     private readonly InfinitePayService _infinite;
     private readonly ConversaoServerService _conversao;
     private readonly ILogger<PagamentosController> _logger;
+    private readonly IConfiguration _config;
 
     public PagamentosController(ApplicationDbContext db, MatriculaService matricula,
-        InfinitePayService infinite, ConversaoServerService conversao, ILogger<PagamentosController> logger)
+        InfinitePayService infinite, ConversaoServerService conversao, ILogger<PagamentosController> logger,
+        IConfiguration config)
     {
+        _config = config;
         _db = db;
         _matricula = matricula;
         _infinite = infinite;
@@ -179,6 +182,8 @@ public class PagamentosController : Controller
         }
 
         var cursoIds = pedido.Itens.Where(i => i.CursoOnlineId.HasValue).Select(i => i.CursoOnlineId!.Value).ToList();
+        // Promoção "compre um, ganhe outro" (appsettings: PromocaoBonus).
+        cursoIds = await PromocaoBonus.ComBonusAsync(_db, _config, pedido.CriadoEm, cursoIds, _logger, pedido.OrderNsu);
         if (cursoIds.Count > 0)
             await _matricula.ProvisionarAsync(pedido.NomeCliente, pedido.EmailCliente, pedido.TelefoneCliente, cursoIds);
 

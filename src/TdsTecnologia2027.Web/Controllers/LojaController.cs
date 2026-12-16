@@ -23,11 +23,14 @@ public class LojaController : Controller
     private readonly ConversaoServerService _conversao;
     private readonly ApplicationDbContext _db;
     private readonly ILogger<LojaController> _logger;
+    private readonly IConfiguration _config;
 
     public LojaController(
         CarrinhoService carrinho, CupomService cupom, InfinitePayService infinite, MatriculaService matricula,
-        IEmailSender email, ConversaoServerService conversao, ApplicationDbContext db, ILogger<LojaController> logger)
+        IEmailSender email, ConversaoServerService conversao, ApplicationDbContext db, ILogger<LojaController> logger,
+        IConfiguration config)
     {
+        _config = config;
         _carrinho = carrinho;
         _cupom = cupom;
         _infinite = infinite;
@@ -1003,6 +1006,8 @@ public class LojaController : Controller
 
         // Cursos avulsos no pedido → matrícula vitalícia.
         var cursoIds = pedido.Itens.Where(i => i.CursoOnlineId.HasValue).Select(i => i.CursoOnlineId!.Value).ToList();
+        // Promoção "compre um, ganhe outro" (appsettings: PromocaoBonus).
+        cursoIds = await PromocaoBonus.ComBonusAsync(_db, _config, pedido.CriadoEm, cursoIds, _logger, pedido.OrderNsu);
         if (cursoIds.Count > 0)
             await _matricula.ProvisionarAsync(pedido.NomeCliente, pedido.EmailCliente, pedido.TelefoneCliente, cursoIds);
 
